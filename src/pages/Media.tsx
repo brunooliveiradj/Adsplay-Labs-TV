@@ -1296,16 +1296,77 @@ export function Media() {
                   )}
 
                   {type === 'DASHBOARD' && (
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">URL do Dashboard</label>
-                      <input 
-                        required
-                        type="url" 
-                        placeholder="https://..." 
-                        value={payload.url || ''}
-                        onChange={(e) => setPayload({ ...payload, url: e.target.value })}
-                        className="w-full px-4 py-3 bg-zinc-50 border border-zinc-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-zinc-900/10 transition-all"
-                      />
+                    <div className="space-y-5">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">URL do Dashboard</label>
+                        <input
+                          required
+                          type="url"
+                          placeholder="https://..."
+                          value={payload.url || ''}
+                          onChange={(e) => setPayload({ ...payload, url: e.target.value })}
+                          className="w-full px-4 py-3 bg-zinc-50 border border-zinc-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-zinc-900/10 transition-all"
+                        />
+                        <p className="text-[11px] text-zinc-400 leading-relaxed pt-1">
+                          A página roda ao vivo dentro da TV — animações continuam. Ela recarrega toda vez que o card volta na playlist.
+                        </p>
+                      </div>
+
+                      <label className="flex items-center gap-3 p-4 bg-zinc-50 border border-zinc-200 rounded-2xl cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={!!payload.showFrame}
+                          onChange={(e) => setPayload({ ...payload, showFrame: e.target.checked })}
+                          className="w-4 h-4 accent-zinc-900"
+                        />
+                        <span className="text-sm font-bold text-zinc-700">Exibir moldura com título</span>
+                      </label>
+
+                      {payload.showFrame && (
+                        <div className="grid grid-cols-2 gap-4 pl-1">
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Título</label>
+                            <input
+                              type="text"
+                              placeholder="Time de Tech"
+                              value={payload.frameTitle || ''}
+                              onChange={(e) => setPayload({ ...payload, frameTitle: e.target.value })}
+                              className="w-full px-4 py-3 bg-zinc-50 border border-zinc-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-zinc-900/10 transition-all"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Subtítulo</label>
+                            <input
+                              type="text"
+                              placeholder="Infraestrutura"
+                              value={payload.frameSubtitle || ''}
+                              onChange={(e) => setPayload({ ...payload, frameSubtitle: e.target.value })}
+                              className="w-full px-4 py-3 bg-zinc-50 border border-zinc-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-zinc-900/10 transition-all"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Zoom ({Number(payload.zoom) > 0 ? Number(payload.zoom).toFixed(2) : '1.00'}×)</label>
+                        <input
+                          type="range"
+                          min="0.5" max="2.5" step="0.05"
+                          value={Number(payload.zoom) > 0 ? Number(payload.zoom) : 1}
+                          onChange={(e) => setPayload({ ...payload, zoom: Number(e.target.value) })}
+                          className="w-full accent-zinc-900"
+                        />
+                        <p className="text-[11px] text-zinc-400 leading-relaxed">
+                          Painéis são desenhados para monitor de mesa. Aumente para dar legibilidade a quem vê a TV de longe.
+                        </p>
+                      </div>
+
+                      <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl space-y-1">
+                        <p className="text-xs font-black text-amber-800 uppercase tracking-widest">Se a página pede login</p>
+                        <p className="text-[11px] text-amber-700 leading-relaxed">
+                          Faça o login uma vez no próprio navegador da TV, direto na URL do painel, marcando "manter conectado". O embed reaproveita essa sessão. Nunca coloque senha aqui — este campo é lido publicamente.
+                        </p>
+                      </div>
                     </div>
                   )}
 

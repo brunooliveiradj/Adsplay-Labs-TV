@@ -512,12 +512,67 @@ const MediaYouTube = React.memo(({ payload }: { payload: any }) => (
   </div>
 ));
 
-const MediaDashboard = React.memo(({ payload }: { payload: any }) => (
-  <iframe
-    className="w-full h-full border-none"
-    src={payload.url}
-  />
-));
+/**
+ * Live embed of an external page.
+ *
+ * The page keeps running inside the iframe (animations, polling, its own
+ * session), so this is a window into it, not a snapshot. Two things live on
+ * the OTHER server and cannot be fixed from here:
+ *  - it must allow being framed (CSP frame-ancestors / X-Frame-Options);
+ *  - if it needs a login, the TV's browser has to already hold that session
+ *    cookie, and the cookie has to be sent inside a cross-site frame.
+ * The card remounts on every playlist rotation, so the page reloads — and its
+ * animation restarts — each time it comes back around.
+ */
+const MediaDashboard = React.memo(({ payload, title }: { payload: any; title?: string }) => {
+  const rawZoom = Number(payload.zoom);
+  // Dense dashboards are built for a desk, not for a 55" read from across the
+  // room; zooming scales the page up and shrinks the viewport to match.
+  const zoom = rawZoom > 0 ? rawZoom : 1;
+
+  const frame = (
+    <iframe
+      className="border-none bg-black"
+      src={payload.url}
+      allow="autoplay; fullscreen"
+      style={zoom === 1
+        ? { width: '100%', height: '100%' }
+        : { width: `${100 / zoom}%`, height: `${100 / zoom}%`, transform: `scale(${zoom})`, transformOrigin: 'top left' }}
+    />
+  );
+
+  if (!payload.showFrame) {
+    return <div className="w-full h-full bg-black overflow-hidden">{frame}</div>;
+  }
+
+  return (
+    <div className="w-full h-full bg-[#050505] flex flex-col gap-7 relative overflow-hidden" style={CARD_SAFE_AREA}>
+      <div className="absolute top-0 right-0 w-[60vw] h-[60vw] bg-adsplay/10 blur-[140px] rounded-full -translate-y-1/2 translate-x-1/4" />
+
+      <div className="flex items-end justify-between gap-8 shrink-0 relative z-10">
+        <div className="space-y-3">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 bg-adsplay/20 rounded-2xl flex items-center justify-center text-adsplay"><Monitor size={30} /></div>
+            <span className="text-xl font-black uppercase tracking-[0.4em] text-adsplay">
+              {payload.frameSubtitle || 'Infraestrutura'}
+            </span>
+          </div>
+          <h2 className="text-7xl font-black text-white tracking-tighter leading-none">
+            {payload.frameTitle || title || 'Time de Tech'}<span className="text-adsplay">.</span>
+          </h2>
+        </div>
+        <div className="flex items-center gap-3 px-5 py-2.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 shrink-0">
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="text-emerald-400 font-black uppercase tracking-[0.3em] text-sm">Ao vivo</span>
+        </div>
+      </div>
+
+      <div className="flex-1 min-h-0 rounded-[2.5rem] overflow-hidden border border-white/10 bg-black shadow-[0_40px_80px_-15px_rgba(0,0,0,0.9)] relative z-10">
+        {frame}
+      </div>
+    </div>
+  );
+});
 
 const MediaInstagram = React.memo(({ payload }: { payload: any }) => (
   <div className="w-full h-full flex items-center justify-center bg-zinc-950">
@@ -1619,7 +1674,7 @@ export function Player() {
 
             {currentMedia.type === 'YOUTUBE' && <MediaYouTube payload={currentMedia.payload} />}
 
-            {currentMedia.type === 'DASHBOARD' && <MediaDashboard payload={currentMedia.payload} />}
+            {currentMedia.type === 'DASHBOARD' && <MediaDashboard payload={currentMedia.payload} title={currentMedia.title} />}
 
             {currentMedia.type === 'INSTAGRAM' && <MediaInstagram payload={currentMedia.payload} />}
 
