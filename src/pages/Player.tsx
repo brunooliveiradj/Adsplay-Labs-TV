@@ -1,19 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence, animate, useMotionValue, useTransform } from 'framer-motion';
 import { 
-  PieChart, 
-  Pie, 
-  Cell, 
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ComposedChart
-} from 'recharts';
-import { 
   Tv, 
   Wifi, 
   WifiOff, 
@@ -1843,7 +1830,7 @@ export function Player() {
                       {percentage >= 100 && <Celebration />}
                       <div className="w-full h-full max-w-[100rem] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-stretch relative z-10 min-h-0">
                   {/* Left Column: Previous Months Summary */}
-                  <div className="lg:col-span-5 flex flex-col gap-7 min-h-0">
+                  <div className="lg:col-span-6 flex flex-col gap-7 min-h-0">
                     <div className="space-y-3 shrink-0">
                       <div className="flex items-center gap-3 text-adsplay">
                         <Calendar size={compact ? 26 : 32} />
@@ -1876,7 +1863,7 @@ export function Player() {
                               isHit ? 'bg-emerald-500/10 border-emerald-500/25' : 'bg-zinc-900/50 border-zinc-800'
                             }`}>
                               <div className="flex justify-between items-center gap-2">
-                                <p className={`${compact ? 'text-[11px]' : 'text-xs'} font-black text-zinc-500 uppercase tracking-widest`}>
+                                <p className={`${compact ? 'text-sm' : 'text-base'} font-black text-zinc-500 uppercase tracking-widest`}>
                                   {['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'][m.month - 1]}
                                 </p>
                                 {isHit && (
@@ -1893,7 +1880,7 @@ export function Player() {
                                 )}
                               </div>
                               <div className="flex items-baseline gap-2 flex-wrap">
-                                <p className={`${compact ? 'text-3xl' : 'text-4xl'} font-black leading-none ${isHit ? 'text-emerald-400' : 'text-white'}`}>
+                                <p className={`${compact ? 'text-4xl' : 'text-5xl'} font-black leading-none ${isHit ? 'text-emerald-400' : 'text-white'}`}>
                                   {hitPercent}%
                                 </p>
                                 {isHit && surplus > 0 && (
@@ -1920,7 +1907,7 @@ export function Player() {
                   </div>
 
                   {/* Right Column: Current Month Highlight */}
-                  <div className="lg:col-span-7 flex flex-col min-h-0">
+                  <div className="lg:col-span-6 flex flex-col min-h-0">
                     {(() => {
                       const months = [...(currentMedia.payload.months || [])].sort((a, b) => a.month - b.month);
                       const current = months.length > 0 ? months[months.length - 1] : { month: 1, target: 1, current: 0 };
@@ -1928,9 +1915,14 @@ export function Player() {
                       const targetVal = Number(current.target) || 1;
                       const rawPercentage = targetVal > 0 ? Math.round((currentVal / targetVal) * 100) : 0;
                       const percentage = isNaN(rawPercentage) ? 0 : rawPercentage;
-                      
+                      // Past the goal the bar rescales so the goal line sits inside
+                      // the fill, matching NORTH_STAR and FINAL_SPRINT.
+                      const goalBarMax = Math.max(100, percentage);
+                      const goalFillPct = (percentage / goalBarMax) * 100;
+                      const goalMarkPct = (100 / goalBarMax) * 100;
+
                       return (
-                        <div className="bg-zinc-900/50 p-12 rounded-[4rem] border border-zinc-800 h-full flex flex-col justify-center gap-6 relative overflow-hidden">
+                        <div className="bg-zinc-900/50 p-12 rounded-[4rem] border border-zinc-800 h-full flex flex-col justify-between gap-6 relative overflow-hidden">
                           <div className="absolute top-0 right-0 p-12">
                             <div className="px-6 py-3 bg-adsplay text-white rounded-full text-xs font-black uppercase tracking-widest shadow-xl shadow-adsplay/20">
                               Mês Atual
@@ -1947,69 +1939,47 @@ export function Player() {
                             </h3>
                           </div>
 
-                          <div className="relative aspect-square w-full max-w-[min(34vw,38vh)] mx-auto shrink-0">
-                            <div className="absolute inset-0 bg-adsplay/10 blur-[120px] rounded-full" />
-                            <ResponsiveContainer width="100%" height="100%">
-                              <PieChart>
-                                {/* Background Gauge */}
-                                <Pie
-                                  data={[{ value: 100 }]}
-                                  cx="50%"
-                                  cy="70%"
-                                  innerRadius="75%"
-                                  outerRadius="95%"
-                                  startAngle={180}
-                                  endAngle={0}
-                                  dataKey="value"
-                                  stroke="none"
-                                  fill="#18181b"
+                          {/* Hero: the percentage IS the headline, so it gets the
+                              room. The half-circle gauge that lived here drew a
+                              number already printed at its centre, and spent the
+                              bottom half of a square box on nothing. The bar also
+                              does what the arc could not: rescale past the goal. */}
+                          <div className="text-center shrink-0">
+                            <span className="text-[13rem] font-black text-white leading-[0.85] tracking-tighter">
+                              <Counter value={percentage} />
+                              <span className={`text-6xl ${percentage >= 100 ? 'text-emerald-400' : 'text-adsplay'}`}>%</span>
+                            </span>
+                            <p className="text-zinc-500 font-black uppercase tracking-[0.4em] text-base mt-3">Atingimento Total</p>
+                          </div>
+
+                          <div className="shrink-0">
+                            <div className={`h-8 w-full bg-zinc-900 rounded-full p-2 border ${percentage > 100 ? 'border-amber-400/40' : 'border-white/5'}`}>
+                              <div className="relative h-full w-full rounded-full overflow-hidden">
+                                <motion.div
+                                  initial={{ width: 0 }}
+                                  animate={{ width: `${goalFillPct}%` }}
+                                  transition={{ duration: 2, ease: 'easeOut' }}
+                                  className={`absolute inset-y-0 left-0 rounded-full bg-gradient-to-r ${
+                                    percentage > 100 ? 'from-adsplay via-emerald-400 to-amber-300'
+                                    : percentage >= 100 ? 'from-emerald-500 to-emerald-400'
+                                    : 'from-adsplay to-violet-400'
+                                  }`}
                                 />
-                                {/* Actual Progress Gauge */}
-                                <Pie
-                                  data={[
-                                    { name: 'Atingido', value: Math.min(percentage, 100) },
-                                    { name: 'Restante', value: Math.max(0, 100 - percentage) }
-                                  ]}
-                                  cx="50%"
-                                  cy="70%"
-                                  innerRadius="75%"
-                                  outerRadius="95%"
-                                  startAngle={180}
-                                  endAngle={0}
-                                  dataKey="value"
-                                  stroke="none"
-                                >
-                                  <Cell fill={percentage >= 100 ? '#10b981' : '#7C3AED'} />
-                                  <Cell fill="transparent" />
-                                </Pie>
                                 {percentage > 100 && (
-                                  <Pie
-                                    data={[
-                                      { value: Math.min(percentage - 100, 100) },
-                                      { value: Math.max(0, 200 - percentage) }
-                                    ]}
-                                    cx="50%"
-                                    cy="70%"
-                                    innerRadius="98%"
-                                    outerRadius="105%"
-                                    startAngle={180}
-                                    endAngle={0}
-                                    dataKey="value"
-                                    stroke="none"
-                                  >
-                                    <Cell fill="#10b981" />
-                                    <Cell fill="transparent" />
-                                  </Pie>
+                                  <div className="absolute inset-y-0 w-[3px] bg-black/70" style={{ left: `${goalMarkPct}%` }} />
                                 )}
-                              </PieChart>
-                            </ResponsiveContainer>
-                            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pt-24">
-                              <span className="text-[10rem] font-black text-white leading-none tracking-tighter">
-                                <Counter value={percentage} />
-                                <span className="text-adsplay text-5xl">%</span>
-                              </span>
-                              <p className="text-zinc-500 font-black uppercase tracking-[0.4em] text-base mt-4">Atingimento Total</p>
+                              </div>
                             </div>
+                            {percentage > 100 && (
+                              <div className="relative h-4 mt-1">
+                                <span
+                                  className="absolute -translate-x-1/2 text-xs font-black uppercase tracking-widest text-zinc-500 whitespace-nowrap"
+                                  style={{ left: `${goalMarkPct}%` }}
+                                >
+                                  meta
+                                </span>
+                              </div>
+                            )}
                           </div>
 
                           <div className="space-y-8">
