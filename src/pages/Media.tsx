@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Image as ImageIcon, Video, Youtube, Layout, Trash2, Edit2, Instagram, Upload, Loader2, BarChart3, AlertCircle, Layers, X as XIcon, Newspaper, CloudSun, Star, MapPin, TrendingUp, Globe, HardDrive, CheckCircle2, Zap, Trophy, Flag, Calendar } from 'lucide-react';
+import { Plus, Image as ImageIcon, Video, Youtube, Layout, Trash2, Edit2, Instagram, Upload, Loader2, BarChart3, AlertCircle, Layers, X as XIcon, Newspaper, CloudSun, Star, MapPin, TrendingUp, Globe, HardDrive, CheckCircle2, Zap, Trophy, Flag, Calendar, ChevronRight } from 'lucide-react';
 import { auth, db, storage, handleFirestoreError, OperationType } from '../firebase';
 import { ref, uploadBytesResumable, getDownloadURL, getMetadata } from 'firebase/storage';
 import { collection, getDocs, addDoc, deleteDoc, doc, setDoc, updateDoc, serverTimestamp, query, orderBy } from 'firebase/firestore';
@@ -10,6 +10,16 @@ import { parseBaseImport, parseLooseJson, fetchWcPendingUpdates, fetchBrazilCamp
 import imageCompression from 'browser-image-compression';
 
 type MediaType = 'IMAGE_HERO' | 'VIDEO_FILE' | 'YOUTUBE' | 'DASHBOARD' | 'INSTAGRAM' | 'MONTHLY_GOAL' | 'CAROUSEL' | 'NEWS_CLIPPING' | 'WEATHER' | 'NORTH_STAR' | 'WEBSITE_EMBED' | 'FINAL_SPRINT' | 'SMART_SALES' | 'WC_BRAZIL' | 'WC_TODAY' | 'WC_BRACKET' | 'WC_RANKING';
+
+// Every type the admin can create. Ordered roughly by how central they are.
+const ALL_MEDIA_TYPES: MediaType[] = ['IMAGE_HERO', 'VIDEO_FILE', 'YOUTUBE', 'DASHBOARD', 'INSTAGRAM', 'MONTHLY_GOAL', 'CAROUSEL', 'NEWS_CLIPPING', 'WEATHER', 'NORTH_STAR', 'WEBSITE_EMBED', 'FINAL_SPRINT', 'SMART_SALES', 'WC_BRAZIL', 'WC_TODAY', 'WC_BRACKET', 'WC_RANKING'];
+
+const mediaTypeLabel = (t: MediaType) =>
+  t === 'WC_BRAZIL' ? 'WC BRASIL'
+  : t === 'WC_TODAY' ? 'WC HOJE'
+  : t === 'WC_BRACKET' ? 'WC CHAVE'
+  : t === 'WC_RANKING' ? 'WC RANKING'
+  : t.split('_')[0];
 
 interface Media {
   id: string;
@@ -21,6 +31,7 @@ interface Media {
 
 export function Media() {
   const [mediaList, setMediaList] = useState<Media[]>([]);
+  const [showOtherTypes, setShowOtherTypes] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -1045,12 +1056,18 @@ export function Media() {
                 </div>
 
                 <div className="p-8 pt-6 flex-1 overflow-y-auto custom-scrollbar space-y-8">
-                  <div className="grid grid-cols-10 gap-2">
-                    {(['IMAGE_HERO', 'VIDEO_FILE', 'YOUTUBE', 'DASHBOARD', 'INSTAGRAM', 'MONTHLY_GOAL', 'CAROUSEL', 'NEWS_CLIPPING', 'WEATHER', 'NORTH_STAR', 'WEBSITE_EMBED', 'FINAL_SPRINT', 'SMART_SALES', 'WC_BRAZIL', 'WC_TODAY', 'WC_BRACKET', 'WC_RANKING'] as MediaType[]).map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => {
+                  {(() => {
+                    // Types the team has actually created at least once stay in
+                    // the main picker; the rest collapse into "Outros". It is
+                    // data-driven on purpose: start using a type and it promotes
+                    // itself, stop using it and it steps aside. The type being
+                    // edited is always shown, so an existing card never hides.
+                    const used = new Set(mediaList.map(mm => mm.type));
+                    const isPrimary = (t: MediaType) => used.has(t) || t === type;
+                    const primary = ALL_MEDIA_TYPES.filter(isPrimary);
+                    const others = ALL_MEDIA_TYPES.filter(t => !isPrimary(t));
+
+                    const applyTypeDefaults = (t: MediaType) => {
                           setType(t);
                           setCarouselUrl('');
                           if (t === 'MONTHLY_GOAL' && !payload.months) {
@@ -1102,16 +1119,48 @@ export function Media() {
                               { team: 'Inglaterra', code: 'gb-eng', titles: 1 },
                             ] });
                           }
-                        }}
+                    };
+
+                    const typeButton = (t: MediaType) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => applyTypeDefaults(t)}
                         className={`p-3 rounded-2xl border-2 transition-all flex flex-col items-center gap-2 ${
                           type === t ? 'border-zinc-900 bg-zinc-900 text-white' : 'border-zinc-100 text-zinc-500 hover:border-zinc-200'
                         }`}
                       >
                         {getIcon(t)}
-                        <span className="text-[7px] font-bold uppercase tracking-widest">{t === 'WC_BRAZIL' ? 'WC BRASIL' : t === 'WC_TODAY' ? 'WC HOJE' : t === 'WC_BRACKET' ? 'WC CHAVE' : t === 'WC_RANKING' ? 'WC RANKING' : t.split('_')[0]}</span>
+                        <span className="text-[7px] font-bold uppercase tracking-widest">{mediaTypeLabel(t)}</span>
                       </button>
-                    ))}
-                  </div>
+                    );
+
+                    return (
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-10 gap-2">
+                          {primary.map(typeButton)}
+                        </div>
+
+                        {others.length > 0 && (
+                          <div className="space-y-3">
+                            <button
+                              type="button"
+                              onClick={() => setShowOtherTypes(v => !v)}
+                              className="flex items-center gap-2 text-[11px] font-black text-zinc-400 hover:text-zinc-700 uppercase tracking-widest transition-colors"
+                            >
+                              <ChevronRight size={14} className={`transition-transform ${showOtherTypes ? 'rotate-90' : ''}`} />
+                              Outros ({others.length})
+                            </button>
+                            {showOtherTypes && (
+                              <div className="grid grid-cols-10 gap-2 opacity-70">
+                                {others.map(typeButton)}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <div className="space-y-6">
                     <div className="grid grid-cols-2 gap-4">
@@ -1611,6 +1660,12 @@ export function Media() {
                   )}
                   {type === 'MONTHLY_GOAL' && (
                     <>
+                      <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl space-y-1">
+                        <p className="text-xs font-black text-amber-800 uppercase tracking-widest">Alimentado pela planilha</p>
+                        <p className="text-[11px] text-amber-700 leading-relaxed">
+                          Os meses abaixo vêm da aba <strong>META {payload.year || new Date().getFullYear()}</strong> do Controle Comercial e são reescritos a cada hora. Edite na planilha — o que você digitar aqui será substituído na próxima sincronização.
+                        </p>
+                      </div>
                       <div className="space-y-6">
                         <div className="space-y-1.5">
                           <label className="text-xs font-bold text-zinc-500 uppercase tracking-widest">Ano de Referência</label>

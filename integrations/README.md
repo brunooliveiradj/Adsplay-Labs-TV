@@ -108,3 +108,81 @@ publica regras.
 - **Parsing robusto**: hoje é regex sobre os campos fixos. Se o formato variar
   muito, dá para acrescentar um fallback via Gemini (UrlFetchApp), como nos
   outros smart cards.
+
+---
+
+# Meta do ano (Google Sheets → MONTHLY_GOAL)
+
+[`meta-sync.gs`](./meta-sync.gs) lê a aba **META {ano}** da planilha *CONTROLE
+COMERCIAL* e grava os valores no card **MONTHLY_GOAL**. A planilha vira a fonte
+da verdade: ninguém digita meta no admin.
+
+> **A TV não precisa de conta Google.** O Apps Script roda numa conta que já
+> enxerga a planilha e escreve no Firestore; a TV só lê o Firestore, como
+> sempre. A planilha continua privada — nada é publicado na web.
+
+```
+Planilha META 2026  ──gatilho a cada 1h──▶  Apps Script
+  colunas B/C/D ──REST(service account)──▶ Firestore media/{id}.payload.months
+                                                    │
+                                             onSnapshot (tempo real)
+                                                    ▼
+                                           Player MONTHLY_GOAL (TV)
+```
+
+## Layout esperado da aba
+
+| linha | conteúdo |
+|---|---|
+| 1 | em branco |
+| 2 | cabeçalho (`Mês` \| `PROG + TRIGGER + PIXEL` \| `ATINGIDO` \| ...) |
+| 3–14 | Janeiro … Dezembro |
+| 15 | `TOTAL` — ignorada automaticamente |
+
+Lê **B** (mês), **C** (meta) e **D** (atingido). As demais colunas são ignoradas.
+Mês sem meta preenchida é pulado, para a TV não exibir 0%.
+
+O nome da aba é derivado do ano (`META ` + ano), então a virada de ano é
+automática — desde que a aba do ano novo exista com o mesmo layout. Se não
+existir, o script falha com mensagem clara e **não apaga** os dados atuais.
+
+## Instalação
+
+### 1. Service account
+Reaproveite a mesma do `sales-ingestion.gs` (papel **Cloud Datastore User**).
+Não precisa criar outra.
+
+### 2. Descobrir o ID do card
+No admin, abra a mídia MONTHLY_GOAL para editar e copie o id do documento no
+Firestore (Console → Firestore → coleção `media`). É o valor de
+`MONTHLY_GOAL_MEDIA_ID`.
+
+### 3. Criar o projeto Apps Script
+1. Logado numa conta **com acesso de leitura à planilha**, abra
+   https://script.google.com → *Novo projeto*.
+2. Cole o conteúdo de [`meta-sync.gs`](./meta-sync.gs).
+
+### 4. Script Properties
+*Configurações do projeto → Propriedades do script*:
+
+| Propriedade | Valor |
+|---|---|
+| `SA_CLIENT_EMAIL` | `client_email` do JSON da service account |
+| `SA_PRIVATE_KEY` | `private_key` do JSON (com os `\n` literais) |
+| `MONTHLY_GOAL_MEDIA_ID` | id do documento da mídia MONTHLY_GOAL |
+
+### 5. Conferir antes de ligar
+Rode **`dryRunMeta`** e veja o log. Ele mostra mês a mês o que *seria* gravado,
+sem escrever nada. Confira contra a planilha antes de seguir.
+
+### 6. Ligar o gatilho
+*Gatilhos → Adicionar gatilho* → função **`syncMetaToTv`**, origem *Baseado em
+tempo*, a cada **1 hora**.
+
+## O que o script NÃO faz
+
+- Não apaga nem reescreve o documento inteiro: usa `updateMask` em
+  `payload.months` e `payload.year`, preservando `title`, `type`, `company` e os
+  demais campos do payload.
+- Não toca em nenhuma outra mídia nem em nenhuma outra coleção.
+- Não escreve na planilha. É leitura apenas.
