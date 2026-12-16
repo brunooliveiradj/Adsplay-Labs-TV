@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Image as ImageIcon, Video, Youtube, Layout, Trash2, Edit2, Instagram, Upload, Loader2, BarChart3, AlertCircle, Layers, X as XIcon, Newspaper, CloudSun, Star, MapPin, TrendingUp, Globe, HardDrive, CheckCircle2, Zap, Trophy, Flag, Calendar, ChevronRight } from 'lucide-react';
+import { Plus, Image as ImageIcon, Video, Youtube, Layout, Trash2, Edit2, Instagram, Upload, Loader2, BarChart3, AlertCircle, Layers, X as XIcon, Newspaper, CloudSun, Star, MapPin, TrendingUp, Globe, HardDrive, CheckCircle2, Zap, Trophy, Flag, Calendar, ChevronRight, Tv } from 'lucide-react';
 import { auth, db, storage, handleFirestoreError, OperationType } from '../firebase';
 import { ref, uploadBytesResumable, getDownloadURL, getMetadata } from 'firebase/storage';
 import { collection, getDocs, addDoc, deleteDoc, doc, setDoc, updateDoc, serverTimestamp, query, orderBy } from 'firebase/firestore';
@@ -964,13 +964,24 @@ export function Media() {
               </div>
 
               <div className="flex gap-2 pt-2">
-                <button 
+                <button
                   onClick={() => handleEdit(item)}
                   className="flex-1 bg-zinc-50 text-zinc-600 py-2 rounded-lg text-sm font-bold hover:bg-zinc-100 transition-colors flex items-center justify-center gap-2"
                 >
                   <Edit2 size={14} /> Editar
                 </button>
-                <button 
+                {/* Opens this card alone, full screen, exactly as the TV draws
+                    it — without waiting for the playlist to reach it. */}
+                <a
+                  href={`/m/${item.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Ver como aparece na TV"
+                  className="p-2 text-zinc-400 hover:text-zinc-900 hover:bg-zinc-50 rounded-lg transition-colors"
+                >
+                  <Tv size={18} />
+                </a>
+                <button
                   onClick={() => setDeleteConfirmId(item.id)}
                   className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
                 >

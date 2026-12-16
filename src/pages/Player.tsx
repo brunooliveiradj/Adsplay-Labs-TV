@@ -680,8 +680,12 @@ export function Player() {
   // Playlist URL (/p/:playlistId): pin this player to one playlist and loop it
   // forever, ignoring the schedule. Used to embed a single playlist somewhere
   // else without disturbing the TVs' regular programming.
-  const { playlistId: pinnedPlaylistId } = useParams();
+  // Single-card preview (/m/:mediaId): one media, full screen, no playlist and
+  // no rotation. Lets the team look at a card right after editing it instead of
+  // waiting for it to come round in the schedule.
+  const { playlistId: pinnedPlaylistId, mediaId: previewMediaId } = useParams();
   const [pinnedMissing, setPinnedMissing] = useState(false);
+  const [previewMissing, setPreviewMissing] = useState(false);
   
   // No pairing: the player always plays the current playlist. An explicit
   // ?id=<deviceId> is optional and used only for monitoring (name + last_ping).
@@ -1101,6 +1105,7 @@ export function Player() {
   // everything; otherwise: playlist scheduled for today, falling back to the
   // most recently created one so the TV never sits idle when content exists.
   useEffect(() => {
+    if (previewMediaId) return; // preview owns the slot
     const today = new Date().toISOString().split('T')[0];
     let playlistUnsub: (() => void) | null = null;
     let lastPlaylistId: string | null = null;
@@ -1187,7 +1192,7 @@ export function Player() {
       scheduleUnsub();
       if (playlistUnsub) playlistUnsub();
     };
-  }, [pinnedPlaylistId]);
+  }, [pinnedPlaylistId, previewMediaId]);
 
   // 5. Playback Loop
   const handleNext = React.useCallback(() => {
@@ -1205,6 +1210,24 @@ export function Player() {
   // made Tizen drop frames and flash black.
   const [slot, setSlot] = useState<{ index: number; media: Media; seq: number } | null>(null);
   const currentMedia: Media | null = slot?.media ?? null;
+  useEffect(() => {
+    if (!previewMediaId) return;
+    setPreviewMissing(false);
+    const unsub = onSnapshot(doc(db, 'media', previewMediaId), (snap) => {
+      if (!snap.exists()) {
+        setPreviewMissing(true);
+        setSlot(null);
+        return;
+      }
+      setPreviewMissing(false);
+      const m = Object.assign({ id: snap.id }, snap.data()) as Media;
+      // Same card keeps its seq, so editing the payload re-renders in place
+      // instead of replaying the entry animation on every keystroke.
+      setSlot(prev => ({ index: 0, media: m, seq: (prev?.seq ?? 0) + (prev?.media.id === m.id ? 0 : 1) }));
+    }, (err) => handleFirestoreError(err, OperationType.GET, `media/${previewMediaId}`));
+    return () => unsub();
+  }, [previewMediaId]);
+
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [sales, setSales] = useState<Sale[]>([]);
   const [newSaleId, setNewSaleId] = useState<string | null>(null);
@@ -1522,7 +1545,7 @@ export function Player() {
       <AnimatePresence>
         {/* Never nag on a playlist URL — it is usually embedded, where going
             fullscreen makes no sense. */}
-        {showFullscreenPrompt && !isFullscreen && !user && !promptDismissed && !pinnedPlaylistId && (
+        {showFullscreenPrompt && !isFullscreen && !user && !promptDismissed && !pinnedPlaylistId && !previewMediaId && (
           <motion.div 
             initial={{ y: -100, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
@@ -1619,10 +1642,12 @@ export function Player() {
             </div>
             <div className="text-center space-y-2">
               <h2 className="text-2xl font-bold text-zinc-500">
-                {pinnedMissing ? 'Playlist não encontrada' : 'Nenhuma programação ativa'}
+                {previewMissing ? 'Mídia não encontrada' : pinnedMissing ? 'Playlist não encontrada' : 'Nenhuma programação ativa'}
               </h2>
               <p className="text-zinc-700 font-medium">
-                {pinnedMissing
+                {previewMissing
+                  ? 'Confira o link — esta mídia pode ter sido removida.'
+                  : pinnedMissing
                   ? 'Confira o link — esta playlist pode ter sido removida.'
                   : 'Aguardando playlist agendada para hoje...'}
               </p>

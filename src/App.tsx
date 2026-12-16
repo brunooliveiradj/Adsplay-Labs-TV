@@ -34,6 +34,10 @@ export default function App() {
               <Route path="/" element={<Player />} />
               <Route path="/player" element={<Navigate to="/" replace />} />
 
+              {/* One card, full screen: for checking a card without waiting
+                  for the playlist to come round to it. */}
+              <Route path="/m/:mediaId" element={<Player />} />
+
               {/* Playlist URL: plays one specific playlist on loop, ignoring the
                   schedule. Both paths are accepted so a link never dead-ends. */}
               <Route path="/p/:playlistId" element={<Player />} />
