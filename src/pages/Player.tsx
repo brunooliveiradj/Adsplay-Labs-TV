@@ -1819,7 +1819,7 @@ export function Player() {
               </div>
             )}
             {currentMedia.type === 'MONTHLY_GOAL' && (
-              <div className="w-full h-full bg-zinc-950 flex items-center justify-center relative" style={CARD_SAFE_AREA}>
+              <div className="w-full h-full bg-zinc-950 flex relative overflow-hidden" style={CARD_SAFE_AREA}>
                 {(() => {
                   const months = [...(currentMedia.payload.months || [])].sort((a, b) => a.month - b.month);
                   const current = months.length > 0 ? months[months.length - 1] : { month: 1, target: 1, current: 0 };
@@ -1827,30 +1827,38 @@ export function Player() {
                   const targetVal = Number(current.target) || 1;
                   const rawPercentage = targetVal > 0 ? Math.round((currentVal / targetVal) * 100) : 0;
                   const percentage = isNaN(rawPercentage) ? 0 : rawPercentage;
-                  
+
+                  // The history grows all year: two columns of big cards read
+                  // well in February and overflow the screen by December. Widen
+                  // the grid and tighten the cards as months pile up, so the
+                  // block always fits the height instead of being clipped.
+                  const prevMonths = months.slice(0, -1);
+                  const monthCols = prevMonths.length <= 4 ? 'grid-cols-2'
+                    : prevMonths.length <= 9 ? 'grid-cols-3'
+                    : 'grid-cols-4';
+                  const compact = prevMonths.length > 8;
+
                   return (
                     <>
                       {percentage >= 100 && <Celebration />}
-                      <div className="w-full max-w-7xl grid grid-cols-1 lg:grid-cols-12 gap-16 items-center relative z-10">
+                      <div className="w-full h-full max-w-[100rem] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-stretch relative z-10 min-h-0">
                   {/* Left Column: Previous Months Summary */}
-                  <div className="lg:col-span-5 space-y-12">
-                    <div className="space-y-4">
+                  <div className="lg:col-span-5 flex flex-col gap-7 min-h-0">
+                    <div className="space-y-3 shrink-0">
                       <div className="flex items-center gap-3 text-adsplay">
-                        <Calendar size={32} />
-                        <span className="text-xl font-black uppercase tracking-[0.3em]">Desempenho Anual</span>
+                        <Calendar size={compact ? 26 : 32} />
+                        <span className={`${compact ? 'text-base' : 'text-xl'} font-black uppercase tracking-[0.3em]`}>Desempenho Anual</span>
                       </div>
-                      <h2 className="text-6xl font-black text-white tracking-tighter leading-none">
+                      <h2 className={`${compact ? 'text-4xl' : 'text-6xl'} font-black text-white tracking-tighter leading-none`}>
                         Meses Anteriores
                         <span className="text-adsplay">.</span>
-                        <br />
-                        <span className="text-zinc-500 text-4xl">{currentMedia.payload.year}</span>
+                        {' '}
+                        <span className={`text-zinc-500 ${compact ? 'text-2xl' : 'text-4xl'}`}>{currentMedia.payload.year}</span>
                       </h2>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-6">
-                      {[...(currentMedia.payload.months || [])]
-                        .sort((a, b) => a.month - b.month)
-                        .slice(0, -1) // Exclude current month if it's the last one
+                    <div className={`grid ${monthCols} gap-4 flex-1 min-h-0 auto-rows-fr`}>
+                      {prevMonths
                         .map((m: any, i: number) => {
                           const currentVal = Number(m.current) || 0;
                           const targetVal = Number(m.target) || 1; // Avoid 0
@@ -1864,40 +1872,47 @@ export function Player() {
                           const sanitizedWidth = isNaN(widthPercent) ? 0 : widthPercent;
 
                           return (
-                            <div key={i} className={`p-8 rounded-[2.5rem] border transition-all space-y-4 ${
-                              isHit ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-zinc-900/50 border-zinc-800'
+                            <div key={i} className={`${compact ? 'p-4 rounded-[1.5rem] gap-2' : 'p-6 rounded-[2rem] gap-3'} border flex flex-col justify-center overflow-hidden ${
+                              isHit ? 'bg-emerald-500/10 border-emerald-500/25' : 'bg-zinc-900/50 border-zinc-800'
                             }`}>
-                              <div className="flex justify-between items-start">
-                                <p className="text-xs font-black text-zinc-500 uppercase tracking-widest">
+                              <div className="flex justify-between items-center gap-2">
+                                <p className={`${compact ? 'text-[11px]' : 'text-xs'} font-black text-zinc-500 uppercase tracking-widest`}>
                                   {['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'][m.month - 1]}
                                 </p>
                                 {isHit && (
-                                  <span className="px-3 py-1 bg-emerald-500 text-white text-[10px] font-black rounded-full uppercase tracking-tighter">
-                                    Meta Batida!
-                                  </span>
+                                  compact ? (
+                                    // No room for the full badge once the grid
+                                    // goes to four columns; the colour and the
+                                    // surplus already carry the message.
+                                    <span className="w-5 h-5 rounded-full bg-emerald-500 text-white text-[11px] font-black flex items-center justify-center shrink-0">✓</span>
+                                  ) : (
+                                    <span className="px-3 py-1 bg-emerald-500 text-white text-[10px] font-black rounded-full uppercase tracking-tighter shrink-0">
+                                      Meta Batida!
+                                    </span>
+                                  )
                                 )}
                               </div>
-                              <div className="flex items-baseline gap-2">
-                                <p className={`text-4xl font-black ${isHit ? 'text-emerald-400' : 'text-white'}`}>
+                              <div className="flex items-baseline gap-2 flex-wrap">
+                                <p className={`${compact ? 'text-3xl' : 'text-4xl'} font-black leading-none ${isHit ? 'text-emerald-400' : 'text-white'}`}>
                                   {hitPercent}%
                                 </p>
                                 {isHit && surplus > 0 && (
-                                  <p className="text-sm font-bold text-emerald-500/80">
+                                  <p className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-emerald-500/80`}>
                                     +{surplusPercent}%
                                   </p>
                                 )}
                               </div>
-                              <div className="h-2 w-full bg-zinc-800 rounded-full overflow-hidden">
-                                <div 
+                              <div className="h-2 w-full bg-zinc-800 rounded-full overflow-hidden shrink-0">
+                                <div
                                   className={`h-full transition-all duration-1000 ${isHit ? 'bg-emerald-500' : 'bg-adsplay'}`}
-                                  style={{ width: `${sanitizedWidth}%` }} 
+                                  style={{ width: `${sanitizedWidth}%` }}
                                 />
                               </div>
                             </div>
                           );
                         })}
-                      {(currentMedia.payload.months || []).length <= 1 && (
-                        <div className="col-span-2 p-12 bg-zinc-900/30 border border-dashed border-zinc-800 rounded-[3rem] text-center">
+                      {prevMonths.length === 0 && (
+                        <div className="col-span-full p-12 bg-zinc-900/30 border border-dashed border-zinc-800 rounded-[3rem] flex items-center justify-center">
                           <p className="text-zinc-500 font-bold uppercase tracking-widest">Aguardando dados históricos</p>
                         </div>
                       )}
@@ -1905,7 +1920,7 @@ export function Player() {
                   </div>
 
                   {/* Right Column: Current Month Highlight */}
-                  <div className="lg:col-span-7 space-y-12">
+                  <div className="lg:col-span-7 flex flex-col min-h-0">
                     {(() => {
                       const months = [...(currentMedia.payload.months || [])].sort((a, b) => a.month - b.month);
                       const current = months.length > 0 ? months[months.length - 1] : { month: 1, target: 1, current: 0 };
@@ -1915,14 +1930,14 @@ export function Player() {
                       const percentage = isNaN(rawPercentage) ? 0 : rawPercentage;
                       
                       return (
-                        <div className="bg-zinc-900/50 p-16 rounded-[5rem] border border-zinc-800 space-y-12 relative overflow-hidden">
+                        <div className="bg-zinc-900/50 p-12 rounded-[4rem] border border-zinc-800 h-full flex flex-col justify-center gap-6 relative overflow-hidden">
                           <div className="absolute top-0 right-0 p-12">
                             <div className="px-6 py-3 bg-adsplay text-white rounded-full text-xs font-black uppercase tracking-widest shadow-xl shadow-adsplay/20">
                               Mês Atual
                             </div>
                           </div>
 
-                          <div className="space-y-4">
+                          <div className="space-y-3 shrink-0">
                             <div className="flex items-center gap-3 text-adsplay">
                               <Target size={32} />
                               <span className="text-xl font-black uppercase tracking-[0.3em]">Foco do Mês</span>
@@ -1932,7 +1947,7 @@ export function Player() {
                             </h3>
                           </div>
 
-                          <div className="relative aspect-square max-w-[500px] mx-auto">
+                          <div className="relative aspect-square w-full max-w-[min(34vw,38vh)] mx-auto shrink-0">
                             <div className="absolute inset-0 bg-adsplay/10 blur-[120px] rounded-full" />
                             <ResponsiveContainer width="100%" height="100%">
                               <PieChart>
