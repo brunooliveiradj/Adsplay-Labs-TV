@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Image as ImageIcon, Video, Youtube, Layout, Trash2, Edit2, Instagram, Upload, Loader2, BarChart3, AlertCircle, Layers, X as XIcon, Newspaper, CloudSun, Star, MapPin, TrendingUp, Globe, HardDrive, CheckCircle2, Zap, Trophy, Flag, Calendar, ChevronRight, Tv } from 'lucide-react';
 import { auth, db, storage, handleFirestoreError, OperationType } from '../firebase';
 import { ref, uploadBytesResumable, getDownloadURL, getMetadata } from 'firebase/storage';
-import { collection, getDocs, addDoc, deleteDoc, doc, setDoc, updateDoc, serverTimestamp, query, orderBy } from 'firebase/firestore';
+import { collection, getDocs, getDoc, addDoc, deleteDoc, doc, setDoc, updateDoc, serverTimestamp, query, orderBy } from 'firebase/firestore';
 import { Company } from '../types';
 import { GoogleGenAI } from "@google/genai";
 import { parseBaseImport, parseLooseJson, fetchWcPendingUpdates, fetchBrazilCampaign, matchDocId, matchupKey, WCMatch } from '../lib/worldcup';
@@ -36,6 +36,41 @@ export function Media() {
   const [showOtherTypes, setShowOtherTypes] = useState(false);
   const [playlistUsage, setPlaylistUsage] = useState<Record<string, number>>({});
   const [showArchived, setShowArchived] = useState(false);
+  // Ícones de squad da buzina de vendas. Ficam em config/squads porque a
+  // buzina é comportamento global do player, não conteúdo de um card — ela
+  // toca mesmo sem nenhum SMART_SALES na playlist. O editor vive no formulário
+  // desse card só porque é onde se procura por algo de vendas.
+  const [squadRows, setSquadRows] = useState<{ squad: string; icon: string }[]>([]);
+  const [squadSaving, setSquadSaving] = useState(false);
+  const [squadMsg, setSquadMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    getDoc(doc(db, 'config', 'squads'))
+      .then(snap => {
+        const icons = (snap.exists() && snap.data().icons) || {};
+        setSquadRows(Object.keys(icons).map(k => ({ squad: k, icon: icons[k] })));
+      })
+      .catch(() => { /* sem config ainda: começa vazio */ });
+  }, []);
+
+  const salvarSquadIcons = async () => {
+    setSquadSaving(true);
+    setSquadMsg(null);
+    try {
+      const icons: Record<string, string> = {};
+      squadRows.forEach(r => {
+        // mesma normalização do player: minúsculas, sem acento
+        const k = r.squad.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (k && r.icon.trim()) icons[k] = r.icon.trim();
+      });
+      await setDoc(doc(db, 'config', 'squads'), { icons }, { merge: false });
+      setSquadMsg(`${Object.keys(icons).length} squad(s) salvos.`);
+    } catch (e: any) {
+      setSquadMsg(e.message || 'Erro ao salvar.');
+    } finally {
+      setSquadSaving(false);
+    }
+  };
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -2146,6 +2181,60 @@ export function Media() {
 
                   {type === 'SMART_SALES' && (
                     <div className="space-y-6">
+                      <div className="p-4 bg-zinc-50 border border-zinc-200 rounded-2xl space-y-3">
+                        <div>
+                          <p className="text-xs font-black text-zinc-700 uppercase tracking-widest">Ícones de squad</p>
+                          <p className="text-[11px] text-zinc-500 leading-relaxed mt-1">
+                            Usados na buzina de vendas. É <strong>configuração global</strong>: vale para todas as TVs, mesmo sem este card na playlist. Squad sem ícone cadastrado aparece com 🏆.
+                          </p>
+                        </div>
+
+                        {squadRows.map((row, i) => (
+                          <div key={i} className="flex gap-2">
+                            <input
+                              type="text"
+                              placeholder="Nome do squad"
+                              value={row.squad}
+                              onChange={(e) => setSquadRows(rs => rs.map((r, j) => j === i ? { ...r, squad: e.target.value } : r))}
+                              className="flex-1 px-3 py-2 bg-white border border-zinc-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900/10"
+                            />
+                            <input
+                              type="text"
+                              placeholder="🦁"
+                              value={row.icon}
+                              onChange={(e) => setSquadRows(rs => rs.map((r, j) => j === i ? { ...r, icon: e.target.value } : r))}
+                              className="w-20 px-3 py-2 bg-white border border-zinc-200 rounded-xl text-center text-lg focus:outline-none focus:ring-2 focus:ring-zinc-900/10"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setSquadRows(rs => rs.filter((_, j) => j !== i))}
+                              className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl transition-colors"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        ))}
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSquadRows(rs => [...rs, { squad: '', icon: '' }])}
+                            className="px-3 py-2 bg-white border border-zinc-200 rounded-xl text-xs font-bold text-zinc-600 hover:bg-zinc-50 transition-colors flex items-center gap-1.5"
+                          >
+                            <Plus size={14} /> Squad
+                          </button>
+                          <button
+                            type="button"
+                            onClick={salvarSquadIcons}
+                            disabled={squadSaving}
+                            className="px-3 py-2 bg-zinc-900 text-white rounded-xl text-xs font-bold hover:bg-zinc-800 transition-colors disabled:opacity-50"
+                          >
+                            {squadSaving ? 'Salvando...' : 'Salvar ícones'}
+                          </button>
+                          {squadMsg && <span className="text-[11px] font-medium text-zinc-500">{squadMsg}</span>}
+                        </div>
+                      </div>
+
                       <div className="flex items-center gap-3 p-4 bg-emerald-50 rounded-2xl border border-emerald-100">
                         <Trophy size={28} className="text-emerald-600 shrink-0" />
                         <div>

@@ -98,9 +98,17 @@ const SQUAD_ICONS: [RegExp, string][] = [
   [/titan|titã/, '⚡'],
 ];
 
-const squadIcon = (squad?: string) => {
+// Chave do mapa configurável: minúsculas e sem acento, para "Destemidos",
+// "destemidos" e "DESTEMIDOS" caírem no mesmo lugar.
+export const squadKey = (squad: string) =>
+  squad.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+// O que o admin cadastrou vence a tabela do código, que fica só como semente
+// para os squads já conhecidos.
+const squadIcon = (squad: string | undefined, custom: Record<string, string>) => {
   if (!squad) return '🏆';
-  const nome = squad.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const nome = squadKey(squad);
+  if (custom[nome]) return custom[nome];
   const achado = SQUAD_ICONS.find(([re]) => re.test(nome));
   return achado ? achado[1] : '🏆';
 };
@@ -1267,6 +1275,14 @@ export function Player() {
   }, [previewMediaId]);
 
   // --- Buzina de vendas -----------------------------------------------------
+  const [squadIcons, setSquadIcons] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, 'config', 'squads'), (snap) => {
+      setSquadIcons((snap.exists() && snap.data().icons) || {});
+    }, (err) => console.error('config/squads subscription error:', err));
+    return () => unsub();
+  }, []);
+
   const [freshSales, setFreshSales] = useState<Sale[]>([]);
   const [buzina, setBuzina] = useState<Sale | null>(null);
   const buzinaSeenRef = useRef<Set<string> | null>(null);
@@ -3274,7 +3290,7 @@ export function Player() {
                     <div key={label} className="bg-white/[0.04] border border-white/10 rounded-[1.5rem] px-5 py-4">
                       <p className="text-zinc-500 font-black uppercase tracking-widest text-xs">{label}</p>
                       <div className="flex items-center gap-2 mt-1 min-w-0">
-                        {label === 'Squad' && <span className="text-3xl shrink-0">{squadIcon(value)}</span>}
+                        {label === 'Squad' && <span className="text-3xl shrink-0">{squadIcon(value, squadIcons)}</span>}
                         <p className="text-white font-black text-2xl leading-tight truncate">{value}</p>
                       </div>
                     </div>
