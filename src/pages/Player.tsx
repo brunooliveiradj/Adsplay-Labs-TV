@@ -1896,14 +1896,14 @@ export function Player() {
                           a tela já mostra: ano contém trimestre contém mês. A
                           barra é vertical para não se confundir com as
                           horizontais dos níveis de baixo. */}
-                      <div className={`basis-[15%] shrink-0 rounded-[1.75rem] border flex flex-col items-center text-center p-4 gap-2 overflow-hidden ${
+                      <div className={`basis-[18%] shrink-0 rounded-[1.75rem] border flex flex-col items-center text-center px-3 py-4 gap-2 ${
                         yearHit ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-adsplay/10 border-adsplay/35'
                       }`}>
                         <div className="shrink-0">
                           <p className={`text-sm font-black tracking-[0.2em] ${yearHit ? 'text-emerald-400' : 'text-adsplay'}`}>ANO</p>
                           <p className="text-xs font-bold text-zinc-500">{currentMedia.payload.year || new Date().getFullYear()}</p>
                         </div>
-                        <p className={`text-5xl font-black leading-none tracking-tight shrink-0 ${yearHit ? 'text-emerald-400' : 'text-white'}`}>
+                        <p className={`text-5xl font-black leading-none tracking-tight shrink-0 whitespace-nowrap ${yearHit ? 'text-emerald-400' : 'text-white'}`}>
                           {yearPct}%
                         </p>
                         <div className="flex-1 min-h-0 w-12 bg-zinc-900 border border-zinc-800 rounded-full p-1.5 flex flex-col justify-end">
@@ -1919,11 +1919,11 @@ export function Player() {
                       <div className="flex-1 flex flex-col gap-4 min-w-0">
                       {quarters.map((q) => (
                         <div key={q.label} className="flex gap-4 flex-1 min-h-0 items-stretch">
-                          <div className={`basis-[22%] shrink-0 rounded-[1.75rem] border p-4 flex flex-col justify-center gap-1 overflow-hidden ${
+                          <div className={`basis-[26%] shrink-0 rounded-[1.75rem] border px-4 py-3 flex flex-col justify-center gap-1 ${
                             q.hit ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-zinc-900/50 border-zinc-800'
                           }`}>
                             <span className="text-sm font-black text-zinc-500 tracking-[0.2em]">{q.label}</span>
-                            <span className={`text-5xl font-black leading-none ${q.hit ? 'text-emerald-400' : 'text-white'}`}>{q.pct}%</span>
+                            <span className={`text-4xl font-black leading-none whitespace-nowrap ${q.hit ? 'text-emerald-400' : 'text-white'}`}>{q.pct}%</span>
                             <div className="h-2 w-full bg-zinc-800 rounded-full overflow-hidden mt-1 shrink-0">
                               <div
                                 className={`h-full transition-all duration-1000 ${q.hit ? 'bg-emerald-500' : 'bg-adsplay'}`}
