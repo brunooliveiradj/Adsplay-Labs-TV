@@ -298,3 +298,52 @@ function dryRunMeta() {
                ' | atingido ' + m.current + ' | ' + pct + '%');
   });
 }
+
+// ----------------------------------------------------------------------------
+// Diagnóstico da credencial. Rode quando der "Argumento inválido: key".
+// Mostra de onde a chave veio e se o formato está certo, SEM imprimir o
+// conteúdo dela (só os marcadores BEGIN/END, que são iguais em toda chave).
+// ----------------------------------------------------------------------------
+function diagnosticarCredencial() {
+  var props = PropertiesService.getScriptProperties();
+  Logger.log('Propriedades configuradas: ' + JSON.stringify(props.getKeys()));
+
+  var raw = props.getProperty('SA_JSON');
+  Logger.log('SA_JSON existe? ' + (raw ? 'sim, ' + raw.length + ' caracteres' : 'NAO'));
+
+  var key = null;
+  var origem = '';
+
+  if (raw) {
+    var parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (e) {
+      Logger.log('SA_JSON NAO parseou: ' + e.message);
+      Logger.log('Primeiros 40 caracteres: ' + raw.substring(0, 40));
+      return;
+    }
+    Logger.log('JSON parseado OK. client_email: ' + (parsed.client_email || 'AUSENTE'));
+    key = parsed.private_key;
+    origem = 'SA_JSON';
+  } else {
+    Logger.log('Usando o modo antigo. SA_CLIENT_EMAIL: ' +
+               (props.getProperty('SA_CLIENT_EMAIL') || 'AUSENTE'));
+    key = props.getProperty('SA_PRIVATE_KEY');
+    if (key) key = key.replace(/\\n/g, '\n');
+    origem = 'SA_PRIVATE_KEY';
+  }
+
+  if (!key) {
+    Logger.log('Nenhuma chave privada encontrada em ' + origem);
+    return;
+  }
+
+  Logger.log('--- chave veio de: ' + origem + ' ---');
+  Logger.log('Tamanho: ' + key.length + ' caracteres (o normal fica entre 1600 e 1750)');
+  Logger.log('Comeca com BEGIN PRIVATE KEY? ' + (key.indexOf('-----BEGIN PRIVATE KEY-----') === 0));
+  Logger.log('Termina com END PRIVATE KEY? ' + (key.trim().slice(-25) === '-----END PRIVATE KEY-----'));
+  Logger.log('Quebras de linha reais: ' + (key.split('\n').length - 1) + ' (o normal fica entre 25 e 30)');
+  Logger.log('Sobrou \\n literal (escapado)? ' + (key.indexOf('\\n') !== -1));
+  Logger.log('Tem aspas curvas (TextEdit)? ' + /[\u201C\u201D\u2018\u2019]/.test(key));
+}
