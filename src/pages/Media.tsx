@@ -9,16 +9,17 @@ import { GoogleGenAI } from "@google/genai";
 import { parseBaseImport, parseLooseJson, fetchWcPendingUpdates, fetchBrazilCampaign, matchDocId, matchupKey, WCMatch } from '../lib/worldcup';
 import imageCompression from 'browser-image-compression';
 
-type MediaType = 'IMAGE_HERO' | 'VIDEO_FILE' | 'YOUTUBE' | 'DASHBOARD' | 'INSTAGRAM' | 'MONTHLY_GOAL' | 'CAROUSEL' | 'NEWS_CLIPPING' | 'WEATHER' | 'NORTH_STAR' | 'WEBSITE_EMBED' | 'FINAL_SPRINT' | 'SMART_SALES' | 'WC_BRAZIL' | 'WC_TODAY' | 'WC_BRACKET' | 'WC_RANKING';
+type MediaType = 'IMAGE_HERO' | 'VIDEO_FILE' | 'YOUTUBE' | 'DASHBOARD' | 'INSTAGRAM' | 'MONTHLY_GOAL' | 'CAROUSEL' | 'NEWS_CLIPPING' | 'WEATHER' | 'NORTH_STAR' | 'WEBSITE_EMBED' | 'FINAL_SPRINT' | 'SMART_SALES' | 'WC_BRAZIL' | 'WC_TODAY' | 'WC_BRACKET' | 'WC_RANKING' | 'BU_CAMPAIGNS';
 
 // Every type the admin can create. Ordered roughly by how central they are.
-const ALL_MEDIA_TYPES: MediaType[] = ['IMAGE_HERO', 'VIDEO_FILE', 'YOUTUBE', 'DASHBOARD', 'INSTAGRAM', 'MONTHLY_GOAL', 'CAROUSEL', 'NEWS_CLIPPING', 'WEATHER', 'NORTH_STAR', 'WEBSITE_EMBED', 'FINAL_SPRINT', 'SMART_SALES', 'WC_BRAZIL', 'WC_TODAY', 'WC_BRACKET', 'WC_RANKING'];
+const ALL_MEDIA_TYPES: MediaType[] = ['IMAGE_HERO', 'VIDEO_FILE', 'YOUTUBE', 'DASHBOARD', 'INSTAGRAM', 'MONTHLY_GOAL', 'CAROUSEL', 'NEWS_CLIPPING', 'WEATHER', 'NORTH_STAR', 'WEBSITE_EMBED', 'FINAL_SPRINT', 'SMART_SALES', 'WC_BRAZIL', 'WC_TODAY', 'WC_BRACKET', 'WC_RANKING', 'BU_CAMPAIGNS'];
 
 const mediaTypeLabel = (t: MediaType) =>
   t === 'WC_BRAZIL' ? 'WC BRASIL'
   : t === 'WC_TODAY' ? 'WC HOJE'
   : t === 'WC_BRACKET' ? 'WC CHAVE'
   : t === 'WC_RANKING' ? 'WC RANKING'
+  : t === 'BU_CAMPAIGNS' ? 'BU ATIVAS'
   : t.split('_')[0];
 
 interface Media {
@@ -731,6 +732,7 @@ export function Media() {
       case 'VIDEO_FILE': return <Video size={20} />;
       case 'YOUTUBE': return <Youtube size={20} />;
       case 'DASHBOARD': return <Layout size={20} />;
+      case 'BU_CAMPAIGNS': return <Zap size={20} />;
       case 'INSTAGRAM': return <Instagram size={20} />;
       case 'MONTHLY_GOAL': return <BarChart3 size={20} />;
       case 'CAROUSEL': return <Layers size={20} />;
@@ -2176,6 +2178,18 @@ export function Media() {
                           })()}
                         </div>
                       )}
+                    </div>
+                  )}
+
+                  {type === 'BU_CAMPAIGNS' && (
+                    <div className="flex items-center gap-3 p-4 bg-adsplay/5 rounded-2xl border border-adsplay/15">
+                      <Zap size={28} className="text-adsplay shrink-0" />
+                      <div>
+                        <p className="text-xs font-black text-adsplay uppercase tracking-widest">Campanhas ativas por BU</p>
+                        <p className="text-[11px] text-zinc-500 font-medium leading-relaxed mt-1">
+                          Conteúdo automático, lido do board <strong>Negócios</strong> no Monday (campanhas com status <em>Campanha Ativa</em>), agrupado em Core e New. Atualiza sozinho a cada 5 minutos. Não há nada para configurar aqui.
+                        </p>
+                      </div>
                     </div>
                   )}
 

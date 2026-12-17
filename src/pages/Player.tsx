@@ -29,7 +29,8 @@ import {
   Snowflake,
   CloudFog,
   Globe,
-  Trophy
+  Trophy,
+  Zap
 } from 'lucide-react';
 import { useSearchParams, useParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -54,7 +55,7 @@ import {
 interface Media {
   id: string;
   title: string;
-  type: 'IMAGE_HERO' | 'VIDEO_FILE' | 'YOUTUBE' | 'DASHBOARD' | 'INSTAGRAM' | 'MONTHLY_GOAL' | 'CAROUSEL' | 'NEWS_CLIPPING' | 'NORTH_STAR' | 'WEATHER' | 'WEBSITE_EMBED' | 'FINAL_SPRINT' | 'SMART_SALES' | 'WC_BRAZIL' | 'WC_TODAY' | 'WC_BRACKET' | 'WC_RANKING';
+  type: 'IMAGE_HERO' | 'VIDEO_FILE' | 'YOUTUBE' | 'DASHBOARD' | 'INSTAGRAM' | 'MONTHLY_GOAL' | 'CAROUSEL' | 'NEWS_CLIPPING' | 'NORTH_STAR' | 'WEATHER' | 'WEBSITE_EMBED' | 'FINAL_SPRINT' | 'SMART_SALES' | 'WC_BRAZIL' | 'WC_TODAY' | 'WC_BRACKET' | 'WC_RANKING' | 'BU_CAMPAIGNS';
   payload: any;
 }
 
@@ -124,6 +125,7 @@ const KNOWN_MEDIA_TYPES = new Set([
   'IMAGE_HERO', 'VIDEO_FILE', 'YOUTUBE', 'DASHBOARD', 'INSTAGRAM', 'CAROUSEL',
   'NEWS_CLIPPING', 'WEBSITE_EMBED', 'WEATHER', 'MONTHLY_GOAL', 'NORTH_STAR',
   'FINAL_SPRINT', 'SMART_SALES', 'WC_BRAZIL', 'WC_TODAY', 'WC_BRACKET', 'WC_RANKING',
+  'BU_CAMPAIGNS',
 ]);
 
 // Types whose render dereferences payload fields directly — without a payload
@@ -557,6 +559,124 @@ const MediaYouTube = React.memo(({ payload }: { payload: any }) => (
  * The card remounts on every playlist rotation, so the page reloads — and its
  * animation restarts — each time it comes back around.
  */
+interface BuSnapshot {
+  atualizadoEm: number;
+  totalCampanhas: number;
+  totalValor: number;
+  stale?: boolean;
+  bus: { bu: string; campanhas: number; valor: number; produtos: { produto: string; campanhas: number; valor: number }[] }[];
+}
+
+// Guardado fora do componente: o card remonta a cada volta da playlist, e sem
+// isto a tela piscaria vazia enquanto o pedido refaz o caminho.
+let buCache: BuSnapshot | null = null;
+
+const fmtMilhoes = (v: number) =>
+  v >= 1_000_000 ? `R$ ${(v / 1_000_000).toFixed(1).replace('.', ',')}M`
+  : v >= 1000 ? `R$ ${Math.round(v / 1000)} mil`
+  : `R$ ${Math.round(v)}`;
+
+const MediaBuCampaigns = React.memo(() => {
+  const [dados, setDados] = useState<BuSnapshot | null>(buCache);
+
+  useEffect(() => {
+    let vivo = true;
+    const buscar = () => {
+      fetch('/api/bu-snapshot')
+        .then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status))))
+        .then((d: BuSnapshot) => {
+          if (!vivo || !d?.bus) return;
+          buCache = d;
+          setDados(d);
+        })
+        .catch(err => console.error('bu-snapshot:', err));
+    };
+    buscar();
+    const id = setInterval(buscar, 5 * 60 * 1000);
+    return () => { vivo = false; clearInterval(id); };
+  }, []);
+
+  if (!dados) {
+    return <CardPlaceholder label="Campanhas ativas" detail="Carregando do CRM..." />;
+  }
+
+  const corDoBu = (bu: string) => bu === 'Core'
+    ? { borda: 'border-adsplay/30', texto: 'text-adsplay', barra: 'from-adsplay to-violet-400' }
+    : { borda: 'border-emerald-500/30', texto: 'text-emerald-400', barra: 'from-emerald-500 to-emerald-300' };
+
+  return (
+    <div className="w-full h-full bg-[#050505] flex flex-col gap-8 relative overflow-hidden" style={CARD_SAFE_AREA}>
+      <div className="absolute top-0 right-0 w-[60vw] h-[60vw] bg-adsplay/10 blur-[140px] rounded-full -translate-y-1/2 translate-x-1/4" />
+
+      <div className="flex items-end justify-between gap-8 shrink-0 relative z-10">
+        <div className="space-y-3">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 bg-adsplay/20 rounded-2xl flex items-center justify-center text-adsplay"><Zap size={30} /></div>
+            <span className="text-xl font-black uppercase tracking-[0.4em] text-adsplay">No ar agora</span>
+          </div>
+          <h2 className="text-7xl font-black text-white tracking-tighter leading-none">
+            Campanhas ativas<span className="text-adsplay">.</span>
+          </h2>
+        </div>
+        <div className="text-right shrink-0">
+          <p className="text-zinc-500 font-black uppercase tracking-[0.3em] text-sm">Investimento ativo</p>
+          <p className="text-7xl font-black text-white leading-none tracking-tighter">{fmtMilhoes(dados.totalValor)}</p>
+          <p className="text-zinc-400 font-black text-xl mt-2">{dados.totalCampanhas} campanhas</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-8 flex-1 min-h-0 relative z-10">
+        {dados.bus.map((bu) => {
+          const cor = corDoBu(bu.bu);
+          const fatia = dados.totalValor > 0 ? (bu.valor / dados.totalValor) * 100 : 0;
+          return (
+            <div key={bu.bu} className={`bg-white/[0.02] rounded-[2.5rem] border ${cor.borda} p-7 flex flex-col gap-5 min-h-0`}>
+              <div className="flex items-baseline justify-between gap-4 shrink-0">
+                <span className={`${cor.texto} font-black uppercase tracking-[0.3em] text-2xl`}>{bu.bu}</span>
+                <span className="text-zinc-500 font-bold text-sm uppercase tracking-widest">
+                  {Math.round(fatia)}% do total
+                </span>
+              </div>
+
+              <div className="shrink-0">
+                <p className="text-6xl font-black text-white leading-none tracking-tighter">{fmtMilhoes(bu.valor)}</p>
+                <p className="text-zinc-400 font-black text-xl mt-2">{bu.campanhas} campanhas</p>
+              </div>
+
+              <div className="h-2 w-full bg-zinc-900 rounded-full overflow-hidden shrink-0">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${fatia}%` }}
+                  transition={{ duration: 1.5, ease: 'easeOut' }}
+                  className={`h-full bg-gradient-to-r ${cor.barra} rounded-full`}
+                />
+              </div>
+
+              <div className="flex-1 min-h-0 flex flex-col gap-2 justify-start">
+                {bu.produtos.map((p) => (
+                  <div key={p.produto} className="flex items-baseline justify-between gap-3 bg-zinc-900/40 rounded-2xl px-5 py-3">
+                    <span className="text-white font-bold text-xl truncate">{p.produto}</span>
+                    <span className="shrink-0 text-right">
+                      <span className="text-white font-black text-xl">{fmtMilhoes(p.valor)}</span>
+                      <span className="text-zinc-500 font-bold text-sm ml-3">{p.campanhas}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {dados.stale && (
+        <p className="text-zinc-600 font-bold uppercase tracking-widest text-xs shrink-0 relative z-10">
+          Dado de alguns minutos atrás — CRM indisponível no momento
+        </p>
+      )}
+    </div>
+  );
+});
+
 const MediaDashboard = React.memo(({ payload, title }: { payload: any; title?: string }) => {
   const rawZoom = Number(payload.zoom);
   // Dense dashboards are built for a desk, not for a 55" read from across the
@@ -1813,6 +1933,8 @@ export function Player() {
             {currentMedia.type === 'YOUTUBE' && <MediaYouTube payload={currentMedia.payload} />}
 
             {currentMedia.type === 'DASHBOARD' && <MediaDashboard payload={currentMedia.payload} title={currentMedia.title} />}
+
+            {currentMedia.type === 'BU_CAMPAIGNS' && <MediaBuCampaigns />}
 
             {currentMedia.type === 'INSTAGRAM' && <MediaInstagram payload={currentMedia.payload} />}
 
