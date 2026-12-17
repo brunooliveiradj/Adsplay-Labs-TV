@@ -201,9 +201,43 @@ function patchGoalPayload_(token, mediaId, year, months) {
 // ----------------------------------------------------------------------------
 // Service account (mesma do sales-ingestion.gs — pode reaproveitar a chave)
 // ----------------------------------------------------------------------------
+/**
+ * Credencial da service account.
+ *
+ * Aceita duas formas, nesta ordem:
+ *  1. SA_JSON — o arquivo .json do Google Cloud colado inteiro, sem editar.
+ *     Preferida: evita o erro mais comum, que é estragar as quebras de linha
+ *     da chave privada ao copiar o campo na mão.
+ *  2. SA_CLIENT_EMAIL + SA_PRIVATE_KEY — os dois campos separados, como no
+ *     sales-ingestion.gs. Mantida para quem já configurou assim.
+ */
+function serviceAccount_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('SA_JSON');
+  if (raw) {
+    var parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (e) {
+      throw new Error('SA_JSON não é um JSON válido. Cole o conteúdo inteiro do ' +
+                      'arquivo baixado do Google Cloud, da primeira { até a última }.');
+    }
+    if (!parsed.client_email || !parsed.private_key) {
+      throw new Error('SA_JSON não tem client_email e private_key. Confira se o ' +
+                      'arquivo colado é mesmo a chave da conta de serviço.');
+    }
+    // JSON.parse já transforma os \n escapados em quebras reais.
+    return { email: parsed.client_email, key: parsed.private_key };
+  }
+  return {
+    email: requiredProperty_('SA_CLIENT_EMAIL'),
+    key: requiredProperty_('SA_PRIVATE_KEY').replace(/\\n/g, '\n')
+  };
+}
+
 function getAccessToken_() {
-  var clientEmail = requiredProperty_('SA_CLIENT_EMAIL');
-  var privateKey = requiredProperty_('SA_PRIVATE_KEY').replace(/\\n/g, '\n');
+  var sa = serviceAccount_();
+  var clientEmail = sa.email;
+  var privateKey = sa.key;
 
   var now = Math.floor(Date.now() / 1000);
   var header = { alg: 'RS256', typ: 'JWT' };
@@ -243,7 +277,9 @@ function requiredProperty_(name) {
   var value = PropertiesService.getScriptProperties().getProperty(name);
   if (!value) {
     throw new Error('Script Property ausente: ' + name +
-                    '. Veja integrations/README.md.');
+                    '. Dica: em vez de SA_CLIENT_EMAIL e SA_PRIVATE_KEY, dá para ' +
+                    'colar o arquivo .json inteiro numa propriedade chamada SA_JSON. ' +
+                    'Veja integrations/README.md.');
   }
   return value;
 }

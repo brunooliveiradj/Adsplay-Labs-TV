@@ -167,9 +167,16 @@ Firestore (Console → Firestore → coleção `media`). É o valor de
 
 | Propriedade | Valor |
 |---|---|
-| `SA_CLIENT_EMAIL` | `client_email` do JSON da service account |
-| `SA_PRIVATE_KEY` | `private_key` do JSON (com os `\n` literais) |
+| `SA_JSON` | o arquivo `.json` da service account, colado inteiro |
 | `MONTHLY_GOAL_MEDIA_ID` | id do documento da mídia MONTHLY_GOAL |
+
+Colar o JSON inteiro evita o erro mais comum: estragar as quebras de linha da
+chave privada ao copiar o campo na mão. Quem preferir os campos separados pode
+usar `SA_CLIENT_EMAIL` e `SA_PRIVATE_KEY` — o script aceita os dois formatos, e
+dá preferência ao `SA_JSON` quando ele existe.
+
+O id da mídia sai sem precisar abrir o Firestore: no admin, o botão de TV no
+card abre `/m/<id>`, e o id é o pedaço final da URL.
 
 ### 5. Conferir antes de ligar
 Rode **`dryRunMeta`** e veja o log. Ele mostra mês a mês o que *seria* gravado,
