@@ -20,9 +20,17 @@ var PROJECT_ID = 'ai-studio-applet-webapp-a4037';
 var DATABASE_ID = 'ai-studio-6747962b-4319-4fcd-b642-b54dbe551a9d';
 var COLLECTION = 'sales';
 
-// Filtro do Gmail. Recomendado: crie um filtro que rotula as vendas como
-// "Vendas" e busque por essa label. Fallback: e-mails não lidos para a caixa.
-var GMAIL_QUERY = 'to:entradadecampanha@adsplay.com.br is:unread';
+// Filtro do Gmail.
+//
+// NÃO use "is:unread": a caixa é compartilhada e qualquer pessoa que abrir o
+// e-mail antes do script rodar faria a venda ser ignorada para sempre — sem
+// buzina e sem erro, o pior tipo de falha.
+//
+// O controle é a própria label de processado, que o script aplica ao terminar.
+// newer_than limita a busca e evita varrer a caixa inteira a cada execução; a
+// gravação é idempotente (1 e-mail = 1 documento), então reprocessar não
+// duplica nada.
+var GMAIL_QUERY = 'to:entradadecampanha@adsplay.com.br -label:Processado newer_than:2d';
 var PROCESSED_LABEL = 'Processado';
 
 // ----------------------------------------------------------------------------
