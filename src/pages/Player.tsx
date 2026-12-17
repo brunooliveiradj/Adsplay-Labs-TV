@@ -1862,6 +1862,14 @@ export function Player() {
                       hit: target > 0 && current >= target,
                     };
                   }).filter(Boolean) as { label: string; rows: any[]; pct: number; fill: number; hit: boolean }[];
+                  // O ano inclui o mês corrente de propósito: é o número que
+                  // a linha TOTAL da planilha mostra, e esconder o mês em
+                  // andamento inflaria o atingimento.
+                  const yearTarget = months.reduce((t: number, m: any) => t + (Number(m.target) || 0), 0);
+                  const yearCurrent = months.reduce((t: number, m: any) => t + (Number(m.current) || 0), 0);
+                  const yearPct = yearTarget > 0 ? Math.round((yearCurrent / yearTarget) * 100) : 0;
+                  const yearFill = yearTarget > 0 ? Math.min(100, (yearCurrent / yearTarget) * 100) : 0;
+                  const yearHit = yearTarget > 0 && yearCurrent >= yearTarget;
                   const compact = quarters.length >= 3;
 
                   return (
@@ -1883,7 +1891,32 @@ export function Player() {
                       </h2>
                     </div>
 
-                    <div className="flex flex-col gap-4 flex-1 min-h-0">
+                    <div className="flex gap-4 flex-1 min-h-0">
+                      {/* O ano à esquerda dos trimestres fecha a hierarquia que
+                          a tela já mostra: ano contém trimestre contém mês. A
+                          barra é vertical para não se confundir com as
+                          horizontais dos níveis de baixo. */}
+                      <div className={`basis-[15%] shrink-0 rounded-[1.75rem] border flex flex-col items-center text-center p-4 gap-2 overflow-hidden ${
+                        yearHit ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-adsplay/10 border-adsplay/35'
+                      }`}>
+                        <div className="shrink-0">
+                          <p className={`text-sm font-black tracking-[0.2em] ${yearHit ? 'text-emerald-400' : 'text-adsplay'}`}>ANO</p>
+                          <p className="text-xs font-bold text-zinc-500">{currentMedia.payload.year || new Date().getFullYear()}</p>
+                        </div>
+                        <p className={`text-5xl font-black leading-none tracking-tight shrink-0 ${yearHit ? 'text-emerald-400' : 'text-white'}`}>
+                          {yearPct}%
+                        </p>
+                        <div className="flex-1 min-h-0 w-12 bg-zinc-900 border border-zinc-800 rounded-full p-1.5 flex flex-col justify-end">
+                          <motion.div
+                            initial={{ height: 0 }}
+                            animate={{ height: `${yearFill}%` }}
+                            transition={{ duration: 2, ease: 'easeOut' }}
+                            className={`w-full rounded-full bg-gradient-to-t ${yearHit ? 'from-emerald-600 to-emerald-400' : 'from-adsplay to-violet-400'}`}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex-1 flex flex-col gap-4 min-w-0">
                       {quarters.map((q) => (
                         <div key={q.label} className="flex gap-4 flex-1 min-h-0 items-stretch">
                           <div className={`basis-[22%] shrink-0 rounded-[1.75rem] border p-4 flex flex-col justify-center gap-1 overflow-hidden ${
@@ -1944,6 +1977,7 @@ export function Player() {
                           </div>
                         </div>
                       ))}
+                      </div>
 
                       {quarters.length === 0 && (
                         <div className="flex-1 p-12 bg-zinc-900/30 border border-dashed border-zinc-800 rounded-[3rem] flex items-center justify-center">
