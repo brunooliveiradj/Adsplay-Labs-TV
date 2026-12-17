@@ -1840,15 +1840,29 @@ export function Player() {
                   const rawPercentage = targetVal > 0 ? Math.round((currentVal / targetVal) * 100) : 0;
                   const percentage = isNaN(rawPercentage) ? 0 : rawPercentage;
 
-                  // The history grows all year: two columns of big cards read
-                  // well in February and overflow the screen by December. Widen
-                  // the grid and tighten the cards as months pile up, so the
-                  // block always fits the height instead of being clipped.
+                  // The history reads by quarter, not as a flat run of months:
+                  // eleven loose percentages hide the trend, four quarter
+                  // figures show it. Each quarter carries its own aggregate
+                  // (sum of targets vs sum of achieved, not an average of
+                  // percentages, which would weight a small month like a big
+                  // one). A side effect worth having: the row always holds at
+                  // most three months, so the layout keeps its shape all year
+                  // instead of reflowing as months pile up.
                   const prevMonths = months.slice(0, -1);
-                  const monthCols = prevMonths.length <= 4 ? 'grid-cols-2'
-                    : prevMonths.length <= 9 ? 'grid-cols-3'
-                    : 'grid-cols-4';
-                  const compact = prevMonths.length > 8;
+                  const quarters = [1, 2, 3, 4].map((q) => {
+                    const rows = prevMonths.filter((m: any) => Math.ceil((Number(m.month) || 1) / 3) === q);
+                    if (!rows.length) return null;
+                    const target = rows.reduce((t: number, m: any) => t + (Number(m.target) || 0), 0);
+                    const current = rows.reduce((t: number, m: any) => t + (Number(m.current) || 0), 0);
+                    return {
+                      label: `Q${q}`,
+                      rows,
+                      pct: target > 0 ? Math.round((current / target) * 100) : 0,
+                      fill: target > 0 ? Math.min(100, (current / target) * 100) : 0,
+                      hit: target > 0 && current >= target,
+                    };
+                  }).filter(Boolean) as { label: string; rows: any[]; pct: number; fill: number; hit: boolean }[];
+                  const compact = quarters.length >= 3;
 
                   return (
                     <>
@@ -1869,62 +1883,70 @@ export function Player() {
                       </h2>
                     </div>
 
-                    <div className={`grid ${monthCols} gap-4 flex-1 min-h-0 auto-rows-fr`}>
-                      {prevMonths
-                        .map((m: any, i: number) => {
-                          const currentVal = Number(m.current) || 0;
-                          const targetVal = Number(m.target) || 1; // Avoid 0
-                          const isHit = currentVal >= targetVal;
-                          const surplus = currentVal - targetVal;
-                          const rawSurplusPercent = targetVal > 0 ? Math.round((surplus / targetVal) * 100) : 0;
-                          const surplusPercent = isNaN(rawSurplusPercent) ? 0 : rawSurplusPercent;
-                          const rawHitPercent = targetVal > 0 ? Math.round((currentVal / targetVal) * 100) : 0;
-                          const hitPercent = isNaN(rawHitPercent) ? 0 : rawHitPercent;
-                          const widthPercent = targetVal > 0 ? Math.min(100, (currentVal / targetVal) * 100) : 0;
-                          const sanitizedWidth = isNaN(widthPercent) ? 0 : widthPercent;
-
-                          return (
-                            <div key={i} className={`${compact ? 'p-4 rounded-[1.5rem] gap-2' : 'p-6 rounded-[2rem] gap-3'} border flex flex-col justify-center overflow-hidden ${
-                              isHit ? 'bg-emerald-500/10 border-emerald-500/25' : 'bg-zinc-900/50 border-zinc-800'
-                            }`}>
-                              <div className="flex justify-between items-center gap-2">
-                                <p className={`${compact ? 'text-sm' : 'text-base'} font-black text-zinc-500 uppercase tracking-widest`}>
-                                  {['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'][m.month - 1]}
-                                </p>
-                                {isHit && (
-                                  compact ? (
-                                    // No room for the full badge once the grid
-                                    // goes to four columns; the colour and the
-                                    // surplus already carry the message.
-                                    <span className="w-5 h-5 rounded-full bg-emerald-500 text-white text-[11px] font-black flex items-center justify-center shrink-0">✓</span>
-                                  ) : (
-                                    <span className="px-3 py-1 bg-emerald-500 text-white text-[10px] font-black rounded-full uppercase tracking-tighter shrink-0">
-                                      Meta Batida!
-                                    </span>
-                                  )
-                                )}
-                              </div>
-                              <div className="flex items-baseline gap-2 flex-wrap">
-                                <p className={`${compact ? 'text-4xl' : 'text-5xl'} font-black leading-none ${isHit ? 'text-emerald-400' : 'text-white'}`}>
-                                  {hitPercent}%
-                                </p>
-                                {isHit && surplus > 0 && (
-                                  <p className={`${compact ? 'text-xs' : 'text-sm'} font-bold text-emerald-500/80`}>
-                                    +{surplusPercent}%
-                                  </p>
-                                )}
-                              </div>
-                              <div className="h-2 w-full bg-zinc-800 rounded-full overflow-hidden shrink-0">
-                                <div
-                                  className={`h-full transition-all duration-1000 ${isHit ? 'bg-emerald-500' : 'bg-adsplay'}`}
-                                  style={{ width: `${sanitizedWidth}%` }}
-                                />
-                              </div>
+                    <div className="flex flex-col gap-4 flex-1 min-h-0">
+                      {quarters.map((q) => (
+                        <div key={q.label} className="flex gap-4 flex-1 min-h-0 items-stretch">
+                          <div className={`basis-[22%] shrink-0 rounded-[1.75rem] border p-4 flex flex-col justify-center gap-1 overflow-hidden ${
+                            q.hit ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-zinc-900/50 border-zinc-800'
+                          }`}>
+                            <span className="text-sm font-black text-zinc-500 tracking-[0.2em]">{q.label}</span>
+                            <span className={`text-5xl font-black leading-none ${q.hit ? 'text-emerald-400' : 'text-white'}`}>{q.pct}%</span>
+                            <div className="h-2 w-full bg-zinc-800 rounded-full overflow-hidden mt-1 shrink-0">
+                              <div
+                                className={`h-full transition-all duration-1000 ${q.hit ? 'bg-emerald-500' : 'bg-adsplay'}`}
+                                style={{ width: `${q.fill}%` }}
+                              />
                             </div>
-                          );
-                        })}
-                      {prevMonths.length === 0 && (
-                        <div className="col-span-full p-12 bg-zinc-900/30 border border-dashed border-zinc-800 rounded-[3rem] flex items-center justify-center">
+                          </div>
+
+                          <div className="flex-1 grid grid-cols-3 gap-4 min-w-0">
+                            {q.rows.map((m: any, i: number) => {
+                              const currentVal = Number(m.current) || 0;
+                              const targetVal = Number(m.target) || 1;
+                              const isHit = currentVal >= targetVal;
+                              const surplus = currentVal - targetVal;
+                              const rawSurplusPercent = targetVal > 0 ? Math.round((surplus / targetVal) * 100) : 0;
+                              const surplusPercent = isNaN(rawSurplusPercent) ? 0 : rawSurplusPercent;
+                              const rawHitPercent = targetVal > 0 ? Math.round((currentVal / targetVal) * 100) : 0;
+                              const hitPercent = isNaN(rawHitPercent) ? 0 : rawHitPercent;
+                              const widthPercent = targetVal > 0 ? Math.min(100, (currentVal / targetVal) * 100) : 0;
+                              const sanitizedWidth = isNaN(widthPercent) ? 0 : widthPercent;
+
+                              return (
+                                <div key={i} className={`px-4 py-3 rounded-[1.5rem] border flex flex-col justify-center gap-2 overflow-hidden ${
+                                  isHit ? 'bg-emerald-500/10 border-emerald-500/25' : 'bg-zinc-900/50 border-zinc-800'
+                                }`}>
+                                  <div className="flex justify-between items-center gap-2">
+                                    <p className="text-xs font-black text-zinc-500 uppercase tracking-widest">
+                                      {['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'][m.month - 1]}
+                                    </p>
+                                    {isHit && (
+                                      <span className="w-5 h-5 rounded-full bg-emerald-500 text-white text-[11px] font-black flex items-center justify-center shrink-0">✓</span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-baseline gap-2 flex-wrap">
+                                    <p className={`text-4xl font-black leading-none ${isHit ? 'text-emerald-400' : 'text-white'}`}>
+                                      {hitPercent}%
+                                    </p>
+                                    {isHit && surplus > 0 && (
+                                      <p className="text-xs font-bold text-emerald-500/80">+{surplusPercent}%</p>
+                                    )}
+                                  </div>
+                                  <div className="h-2 w-full bg-zinc-800 rounded-full overflow-hidden shrink-0">
+                                    <div
+                                      className={`h-full transition-all duration-1000 ${isHit ? 'bg-emerald-500' : 'bg-adsplay'}`}
+                                      style={{ width: `${sanitizedWidth}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+
+                      {quarters.length === 0 && (
+                        <div className="flex-1 p-12 bg-zinc-900/30 border border-dashed border-zinc-800 rounded-[3rem] flex items-center justify-center">
                           <p className="text-zinc-500 font-bold uppercase tracking-widest">Aguardando dados históricos</p>
                         </div>
                       )}
