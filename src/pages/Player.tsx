@@ -78,6 +78,13 @@ const ASSET_GATE_MS = 1200;
 // feels is then controlled by its own max-width and type scale, not by this.
 const CARD_SAFE_AREA = { padding: '6vh 6vw' } as const;
 
+// Buzina de vendas: uma venda recém-fechada fura a programação, e volta a
+// aparecer a cada poucos cards enquanto estiver fresca, para quem não estava
+// olhando no minuto em que ela chegou.
+const BUZINA_MS = 20000;                   // quanto tempo cada aparição fica
+const BUZINA_WINDOW_MS = 30 * 60 * 1000;   // por quanto tempo a venda é "nova"
+const BUZINA_EVERY_N_CARDS = 3;            // de quantos em quantos cards repete
+
 // Types this bundle knows how to draw. A media doc whose type is missing here
 // (e.g. a card created in the admin while this TV still runs an older bundle)
 // renders a placeholder instead of an empty black screen.
@@ -113,6 +120,13 @@ const heroAssetsOf = (m: Media | null): string[] => {
 
 interface Sale {
   id: string;
+  tipo?: string;
+  campanha?: string;
+  produto?: string;
+  formato?: string;
+  squadOpec?: string;
+  faturamento?: string;
+  observacao?: string;
   squad?: string;
   status?: string;
   pi?: string;
@@ -1227,6 +1241,78 @@ export function Player() {
     }, (err) => handleFirestoreError(err, OperationType.GET, `media/${previewMediaId}`));
     return () => unsub();
   }, [previewMediaId]);
+
+  // --- Buzina de vendas -----------------------------------------------------
+  const [freshSales, setFreshSales] = useState<Sale[]>([]);
+  const [buzina, setBuzina] = useState<Sale | null>(null);
+  const buzinaSeenRef = useRef<Set<string> | null>(null);
+  const cardsSinceBuzinaRef = useRef(0);
+  const buzinaRotationRef = useRef(0);
+
+  // Assinatura sempre ligada, ao contrário da do card SMART_SALES: a venda
+  // precisa interromper a programação esteja qual card estiver na tela.
+  useEffect(() => {
+    const q = query(collection(db, 'sales'), orderBy('soldAt', 'desc'), limit(5));
+    const unsub = onSnapshot(q, (snap) => {
+      const docs = snap.docs.map(d => Object.assign({ id: d.id }, d.data()) as Sale);
+      setFreshSales(docs);
+
+      // Primeira carga só registra o que já existe. Sem isso a TV buzinaria
+      // todas as vendas antigas de uma vez ao ligar ou ao recarregar.
+      if (buzinaSeenRef.current === null) {
+        buzinaSeenRef.current = new Set(docs.map(d => d.id));
+        return;
+      }
+      const novas = docs.filter(d => !buzinaSeenRef.current!.has(d.id));
+      novas.forEach(d => buzinaSeenRef.current!.add(d.id));
+      const recente = novas.find(d => Date.now() - (Number(d.soldAt) || 0) < BUZINA_WINDOW_MS);
+      if (recente) {
+        cardsSinceBuzinaRef.current = 0;
+        buzinaRotationRef.current = 0;
+        setBuzina(recente);
+      }
+    }, (err) => console.error('sales (buzina) subscription error:', err));
+    return () => unsub();
+  }, []);
+
+  // Repetição: a cada N cards, enquanto houver venda fresca, revezando entre
+  // elas para que duas vendas na mesma janela não se ofusquem.
+  useEffect(() => {
+    if (buzina) return;
+    cardsSinceBuzinaRef.current += 1;
+    if (cardsSinceBuzinaRef.current < BUZINA_EVERY_N_CARDS) return;
+    const ativas = freshSales.filter(s => Date.now() - (Number(s.soldAt) || 0) < BUZINA_WINDOW_MS);
+    if (!ativas.length) return;
+    cardsSinceBuzinaRef.current = 0;
+    const i = buzinaRotationRef.current % ativas.length;
+    buzinaRotationRef.current = i + 1;
+    setBuzina(ativas[i]);
+  }, [currentIndex]);
+
+  useEffect(() => {
+    if (!buzina) return;
+    const t = setTimeout(() => setBuzina(null), BUZINA_MS);
+    return () => clearTimeout(t);
+  }, [buzina]);
+
+  // ?buzina=demo mostra uma venda de exemplo, para conferir a tela sem precisar
+  // esperar uma venda real cair — que seria a pior hora para achar um defeito.
+  useEffect(() => {
+    if (searchParams.get('buzina') !== 'demo') return;
+    setBuzina({
+      id: 'demo',
+      tipo: 'Renovação',
+      campanha: 'AEGRO BRANDING FLIGHT 2_NOV26',
+      produto: 'Programática',
+      formato: 'Programática Display',
+      squad: 'Destemidos',
+      sdr: 'Gabriela Maia',
+      executivo: 'Cris Kempinski',
+      cs: 'Débora Cruz',
+      investimentoValor: 120000,
+      soldAt: Date.now(),
+    });
+  }, [searchParams]);
 
   const [carouselIndex, setCarouselIndex] = useState(0);
   const [sales, setSales] = useState<Sale[]>([]);
@@ -3075,7 +3161,7 @@ export function Player() {
       </div>
 
       {/* Progress Bar - Moved outside AnimatePresence for smoother transitions */}
-      {playlist && playlist.items[currentIndex] && status === 'PLAYING' && (
+      {playlist && playlist.items[currentIndex] && status === 'PLAYING' && !buzina && (
         <ProgressBar 
           duration={playlist.items[currentIndex].duration * 1000} 
           currentIndex={currentIndex}
@@ -3101,6 +3187,83 @@ export function Player() {
         )}
       </AnimatePresence>
       
+      {/* Buzina de vendas: toma a tela inteira por BUZINA_MS. A barra de
+          progresso some junto, então o card interrompido não perde a vez —
+          ele recomeça com a duração cheia quando a buzina sai. */}
+      <AnimatePresence>
+        {buzina && (
+          <motion.div
+            key={`buzina-${buzina.id}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4 }}
+            className="absolute inset-0 z-[90] bg-[#04140c] flex flex-col overflow-hidden"
+            style={CARD_SAFE_AREA}
+          >
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[80vw] h-[80vw] bg-emerald-500/20 blur-[160px] rounded-full -translate-y-1/2" />
+
+            <div className="relative z-10 flex flex-col h-full justify-between gap-6">
+              <div className="flex items-center justify-between gap-6 shrink-0">
+                <motion.div
+                  animate={{ scale: [1, 1.06, 1] }}
+                  transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
+                  className="flex items-center gap-5"
+                >
+                  <span className="text-7xl">🚀</span>
+                  <div>
+                    <p className="text-emerald-400 font-black uppercase tracking-[0.4em] text-2xl">Nova venda</p>
+                    <p className="text-zinc-500 font-bold uppercase tracking-[0.2em] text-base mt-1">
+                      Campanha na casa
+                    </p>
+                  </div>
+                </motion.div>
+                {buzina.tipo && (
+                  <span className="px-6 py-2.5 rounded-full bg-emerald-500 text-black font-black uppercase tracking-widest text-lg shrink-0">
+                    {buzina.tipo}
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-4">
+                {buzina.campanha && (
+                  <h2 className="text-6xl font-black text-white leading-[1.05] tracking-tight">
+                    {buzina.campanha}
+                  </h2>
+                )}
+                {Number(buzina.investimentoValor) > 0 && (
+                  <p className="text-[8rem] font-black text-emerald-400 leading-none tracking-tighter">
+                    {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(Number(buzina.investimentoValor))}
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-4 gap-5 shrink-0">
+                {([
+                  ['Executivo', buzina.executivo],
+                  ['Squad', buzina.squad],
+                  ['SDR', buzina.sdr],
+                  ['CS', buzina.cs],
+                ] as [string, string | undefined][])
+                  .filter(([, v]) => !!v)
+                  .map(([label, value]) => (
+                    <div key={label} className="bg-white/[0.04] border border-white/10 rounded-[1.5rem] px-5 py-4">
+                      <p className="text-zinc-500 font-black uppercase tracking-widest text-xs">{label}</p>
+                      <p className="text-white font-black text-2xl leading-tight mt-1 truncate">{value}</p>
+                    </div>
+                  ))}
+              </div>
+
+              {(buzina.produto || buzina.formato) && (
+                <p className="text-zinc-500 font-bold uppercase tracking-[0.2em] text-sm shrink-0">
+                  {[buzina.produto, buzina.formato].filter(Boolean).join(' · ')}
+                </p>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Admin Back Button & Global Weather */}
       {/* Abaixo da barra de topo, não por cima dela: os dois eram z-50 e o
           botão cobria a marca e o logo da playlist. */}

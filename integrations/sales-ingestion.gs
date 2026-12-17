@@ -60,36 +60,39 @@ function processSalesInbox() {
 function parseSaleEmail_(message) {
   var body = message.getPlainBody() || '';
 
+  // Ancorado no INÍCIO DA LINHA de propósito. Sem a âncora, "PI" casa dentro
+  // de "PLANO & PI:" e captura as URLs; o mesmo vale para qualquer nome curto
+  // que apareça no meio de outro rótulo.
   var field = function (name) {
-    // Captura "NOME: valor" até o fim da linha. [ \t]* após os dois-pontos
-    // evita cruzar a quebra de linha quando o campo está vazio (ex.: PERIODO:).
-    var re = new RegExp(name + '[ \\t]*:[ \\t]*(.*)', 'i');
+    var re = new RegExp('^[ \\t]*' + name + '[ \\t]*:[ \\t]*(.*)$', 'im');
     var m = body.match(re);
     return m ? m[1].trim() : '';
   };
 
-  var squad = field('SQUAD');
-  var status = field('STATUS');
-  var pi = field('PI');
+  var campanha = field('CAMPANHA');
   var investimentoStr = field('INVESTIMENTO');
-  var periodo = field('PERIODO') || field('PERÍODO');
-  var sdr = field('SDR');
   var executivo = field('EXECUTIVO');
-  var cs = field('CS');
 
-  // Exige ao menos um campo essencial para considerar uma venda válida.
-  if (!squad && !investimentoStr && !executivo) return null;
+  // Precisa de ao menos um campo essencial para ser considerado uma venda.
+  // Assim um "bom dia" na mesma caixa não vira card na TV.
+  if (!campanha && !investimentoStr && !executivo) return null;
 
   return {
-    squad: squad,
-    status: status,
-    pi: pi,
+    tipo: field('TIPO'),
+    campanha: campanha,
+    produto: field('PRODUTO'),
+    formato: field('FORMATO'),
+    // "SQUAD OPEC" não colide com "SQUAD": depois de SQUAD vem um espaço, não
+    // os dois-pontos que o padrão exige.
+    squad: field('SQUAD'),
+    squadOpec: field('SQUAD OPEC'),
+    sdr: field('SDR'),
+    executivo: executivo,
+    cs: field('CS'),
+    faturamento: field('FATURAMENTO'),
+    observacao: field('OBSERVAÇÃO') || field('OBSERVACAO'),
     investimento: investimentoStr,
     investimentoValor: parseBRL_(investimentoStr),
-    periodo: periodo || 'A definir',
-    sdr: sdr,
-    executivo: executivo,
-    cs: cs,
     emailFrom: message.getFrom(),
     soldAt: message.getDate().getTime()
   };
@@ -111,23 +114,20 @@ function writeSale_(token, docId, sale) {
     '/databases/' + DATABASE_ID + '/documents/' + COLLECTION +
     '?documentId=' + encodeURIComponent(docId);
 
-  var payload = {
-    fields: {
-      squad: { stringValue: sale.squad },
-      status: { stringValue: sale.status },
-      pi: { stringValue: sale.pi },
-      investimento: { stringValue: sale.investimento },
-      investimentoValor: { doubleValue: sale.investimentoValor },
-      periodo: { stringValue: sale.periodo },
-      sdr: { stringValue: sale.sdr },
-      executivo: { stringValue: sale.executivo },
-      cs: { stringValue: sale.cs },
-      emailFrom: { stringValue: sale.emailFrom },
-      soldAt: { integerValue: String(sale.soldAt) },
-      createdAt: { integerValue: String(Date.now()) },
-      sourceMessageId: { stringValue: docId }
-    }
+  // Monta os campos a partir do próprio objeto: acrescentar um campo no parser
+  // passa a bastar, sem precisar lembrar de editar o escritor também.
+  var fields = {
+    investimentoValor: { doubleValue: Number(sale.investimentoValor) || 0 },
+    soldAt: { integerValue: String(sale.soldAt) },
+    createdAt: { integerValue: String(Date.now()) },
+    sourceMessageId: { stringValue: docId }
   };
+  Object.keys(sale).forEach(function (k) {
+    if (k === 'investimentoValor' || k === 'soldAt') return; // já tratados acima
+    fields[k] = { stringValue: String(sale[k] == null ? '' : sale[k]) };
+  });
+
+  var payload = { fields: fields };
 
   var resp = UrlFetchApp.fetch(url, {
     method: 'post',
