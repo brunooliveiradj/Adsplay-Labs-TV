@@ -81,6 +81,30 @@ const CARD_SAFE_AREA = { padding: '6vh 6vw' } as const;
 // Buzina de vendas: uma venda recém-fechada fura a programação, e volta a
 // aparecer a cada poucos cards enquanto estiver fresca, para quem não estava
 // olhando no minuto em que ela chegou.
+// Ícone por squad, casando por palavra-chave no nome. A lista é curta de
+// propósito: um ícone que não tem nada a ver com o nome é pior que nenhum,
+// então o que não casa recebe o troféu neutro em vez de um emoji aleatório.
+const SQUAD_ICONS: [RegExp, string][] = [
+  [/destemid/, '🦁'],
+  [/afiliad/, '🤝'],
+  [/yellow|amarel/, '💛'],
+  [/blue|azul/, '💙'],
+  [/green|verde/, '💚'],
+  [/red|vermelh/, '❤️'],
+  [/foguet|rocket/, '🚀'],
+  [/tubar|shark/, '🦈'],
+  [/lobo|wolf/, '🐺'],
+  [/aguia|águia|eagle/, '🦅'],
+  [/titan|titã/, '⚡'],
+];
+
+const squadIcon = (squad?: string) => {
+  if (!squad) return '🏆';
+  const nome = squad.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const achado = SQUAD_ICONS.find(([re]) => re.test(nome));
+  return achado ? achado[1] : '🏆';
+};
+
 const BUZINA_MS = 20000;                   // quanto tempo cada aparição fica
 const BUZINA_WINDOW_MS = 30 * 60 * 1000;   // por quanto tempo a venda é "nova"
 const BUZINA_EVERY_N_CARDS = 3;            // de quantos em quantos cards repete
@@ -3249,7 +3273,10 @@ export function Player() {
                   .map(([label, value]) => (
                     <div key={label} className="bg-white/[0.04] border border-white/10 rounded-[1.5rem] px-5 py-4">
                       <p className="text-zinc-500 font-black uppercase tracking-widest text-xs">{label}</p>
-                      <p className="text-white font-black text-2xl leading-tight mt-1 truncate">{value}</p>
+                      <div className="flex items-center gap-2 mt-1 min-w-0">
+                        {label === 'Squad' && <span className="text-3xl shrink-0">{squadIcon(value)}</span>}
+                        <p className="text-white font-black text-2xl leading-tight truncate">{value}</p>
+                      </div>
                     </div>
                   ))}
               </div>
