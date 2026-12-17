@@ -193,3 +193,89 @@ tempo*, a cada **1 hora**.
   demais campos do payload.
 - Não toca em nenhuma outra mídia nem em nenhuma outra coleção.
 - Não escreve na planilha. É leitura apenas.
+
+---
+
+# Buzina de vendas (Monday → TV)
+
+Quando o executivo muda o STATUS de uma campanha para **Fechado/Ganho** no
+board **Negócios**, o Monday chama um webhook, que grava a venda no Firestore,
+e o player toma a tela da TV por 20s — repetindo a cada 3 cards por 30 minutos.
+
+```
+Monday: STATUS → Fechado/Ganho
+   │ webhook
+   ▼
+/api/monday-webhook (Vercel)  ──lê o item pela API do Monday──┐
+   │                                                          │
+   └──REST (service account)──▶ Firestore `sales` ◀───────────┘
+                                      │ onSnapshot
+                                      ▼
+                               Buzina no player
+```
+
+> **Por que não pelo e-mail.** O e-mail que o Monday dispara é efeito colateral.
+> Parsear texto quebra em silêncio quando alguém mexe no template, depende da
+> caixa de e-mail de alguém, e perde campos (cliente, SDR) que na origem são
+> tipados. Por isso o `sales-ingestion.gs` deixou de ser necessário.
+
+## O que o webhook lê
+
+Board **Negócios** `7562719281`, coluna **STATUS** `deal_stage`.
+
+O label é `Fechado/Ganho"` — com uma aspa dupla sobrando. A comparação é pelo
+**índice** do label (1), não pelo texto: casar pelo texto exigiria reproduzir a
+aspa e quebraria em silêncio no dia em que alguém a corrigisse.
+
+| Campo na TV | Coluna | Id |
+|---|---|---|
+| Campanha | nome do item | — |
+| Cliente | Cliente | `texto_curto228__1` |
+| Tipo | TIPO | `status7__1` |
+| Produto | PRODUTO | `sele__o_individual__1` |
+| Valor | INVESTIMENTO | `n_mero__1` |
+| Squad | Squad OPEC | `status_Mjj4MqBo` |
+| Executivo | EXEC | `pessoas3__1` |
+| SDR | SDR | `pessoas4__1` |
+| CS | CS | `pessoas32__1` |
+
+## Instalação
+
+### 1. Variáveis de ambiente na Vercel
+
+Projeto → *Settings → Environment Variables*. Marque **Production**:
+
+| Nome | Valor |
+|---|---|
+| `MONDAY_API_TOKEN` | token da API do Monday (perfil → *Developers → My access tokens*) |
+| `MONDAY_WEBHOOK_SECRET` | uma senha qualquer que você inventa, só para autenticar o webhook |
+| `FIREBASE_SERVICE_ACCOUNT` | o `.json` da service account, colado inteiro |
+
+Depois de salvar, **faça um redeploy** — variáveis novas só entram em vigor na
+próxima build.
+
+### 2. Criar o webhook no Monday
+
+No board **Negócios** → *Integrar → Webhooks → Adicionar webhook*:
+
+- **URL**: `https://adsplay-labs-tv.vercel.app/api/monday-webhook?secret=SEU_SEGREDO`
+- **Evento**: *Quando o valor de uma coluna mudar* (`change_column_value`)
+- **Coluna**: STATUS
+
+O Monday valida a URL com um desafio na hora de salvar. Se ele reclamar, a
+função não está no ar — confira o redeploy do passo 1.
+
+### 3. Testar
+
+Mude o STATUS de uma campanha de teste para **Fechado/Ganho**. A buzina deve
+aparecer na TV em segundos. Para ver só a tela, sem mexer no CRM:
+`adsplay-labs-tv.vercel.app/?buzina=demo`.
+
+## Notas
+
+- **Idempotente**: o documento é `monday-<id do item>`, então reentrega do
+  evento ou voltar o status e ganhar de novo não duplica a venda.
+- **Sempre responde 200**, mesmo ignorando o evento: um 4xx faria o Monday
+  repetir a entrega e desativar o webhook depois de alguns erros seguidos.
+- O `vercel.json` exclui `/api` do rewrite da SPA. Sem isso o webhook receberia
+  o `index.html` e o Monday veria um 200 sem efeito nenhum.
