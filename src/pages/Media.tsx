@@ -27,11 +27,15 @@ interface Media {
   type: MediaType;
   company: Company;
   payload: any;
+  createdAt?: any;
+  updatedAt?: any;
 }
 
 export function Media() {
   const [mediaList, setMediaList] = useState<Media[]>([]);
   const [showOtherTypes, setShowOtherTypes] = useState(false);
+  const [playlistUsage, setPlaylistUsage] = useState<Record<string, number>>({});
+  const [showArchived, setShowArchived] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -357,8 +361,31 @@ export function Media() {
     }
   };
 
+  // Em quantas playlists cada mídia está. É o que separa a biblioteca ativa dos
+  // arquivados: mídia fora de toda playlist nunca aparece em TV nenhuma.
+  // Derivado, nunca gravado — entrou numa playlist, volta sozinha para a
+  // biblioteca; saiu, vai para arquivados. Nada para manter em sincronia.
+  const fetchPlaylistUsage = async () => {
+    try {
+      const snap = await getDocs(collection(db, 'playlists'));
+      const counts: Record<string, number> = {};
+      snap.docs.forEach(d => {
+        const seen = new Set<string>();
+        ((d.data().items || []) as any[]).forEach(it => {
+          // a mesma mídia repetida numa playlist conta uma vez só
+          if (it?.media_id) seen.add(it.media_id);
+        });
+        seen.forEach(id => { counts[id] = (counts[id] || 0) + 1; });
+      });
+      setPlaylistUsage(counts);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'playlists');
+    }
+  };
+
   useEffect(() => {
     fetchMedia();
+    fetchPlaylistUsage();
   }, []);
 
   // Load the shared World Cup matches whenever a WC card is being edited.
@@ -635,6 +662,7 @@ export function Media() {
       await deleteDoc(doc(db, 'media', id));
       setDeleteConfirmId(null);
       fetchMedia();
+      fetchPlaylistUsage();
     } catch (error: any) {
       console.error('Delete error:', error);
       setError(error.message || 'Erro ao excluir mídia.');
@@ -684,45 +712,11 @@ export function Media() {
     }
   };
 
-  return (
-    <motion.div 
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="space-y-8"
-    >
-      <header className="flex justify-between items-end">
-        <div>
-          <h2 className="text-4xl font-black tracking-tighter text-zinc-900">Biblioteca de Mídias</h2>
-          <p className="text-zinc-500 font-medium">Crie e gerencie os blocos de conteúdo para as TVs da Adsplay.</p>
-          
-          <div className="flex gap-2 mt-4">
-            {(['Todos', 'Adsplay', 'Mootag', 'Geral'] as const).map((c) => (
-              <button
-                key={c}
-                onClick={() => setFilterCompany(c)}
-                className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${
-                  filterCompany === c 
-                    ? 'bg-zinc-900 text-white shadow-lg' 
-                    : 'bg-zinc-100 text-zinc-400 hover:bg-zinc-200'
-                }`}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        </div>
-        <button 
-          onClick={() => { resetForm(); setIsModalOpen(true); }}
-          className="bg-adsplay text-white px-6 py-3 rounded-xl flex items-center gap-2 font-bold hover:bg-adsplay-dark transition-all shadow-lg shadow-adsplay/20"
-        >
-          <Plus size={18} /> Nova Mídia
-        </button>
-      </header>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {mediaList
-          .filter(item => filterCompany === 'Todos' || item.company === filterCompany)
-          .map((item) => (
+  // Um card da biblioteca. Usado pelas duas seções (em uso e arquivados), para
+  // não haver duas marcações a manter em sincronia.
+  const renderMediaGrid = (items: Media[]) => (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {items.map((item) => (
           <motion.div 
             key={item.id}
             layoutId={item.id}
@@ -963,6 +957,23 @@ export function Media() {
                 </span>
               </div>
 
+              <p className="text-[11px] text-zinc-400 font-medium">
+                {(() => {
+                  const n = playlistUsage[item.id] || 0;
+                  const uso = n === 0 ? 'Fora de playlist' : n === 1 ? 'Em 1 playlist' : `Em ${n} playlists`;
+                  const ts = item.updatedAt || item.createdAt;
+                  const ms = ts && typeof ts.toMillis === 'function' ? ts.toMillis() : null;
+                  if (!ms) return uso;
+                  const dias = Math.floor((Date.now() - ms) / 86400000);
+                  const quando = dias < 1 ? 'hoje'
+                    : dias === 1 ? 'ontem'
+                    : dias < 30 ? `há ${dias} dias`
+                    : dias < 365 ? `há ${Math.floor(dias / 30)} meses`
+                    : `há ${Math.floor(dias / 365)} ano${dias >= 730 ? 's' : ''}`;
+                  return `${uso} · editado ${quando}`;
+                })()}
+              </p>
+
               <div className="flex gap-2 pt-2">
                 <button
                   onClick={() => handleEdit(item)}
@@ -990,8 +1001,77 @@ export function Media() {
               </div>
             </div>
           </motion.div>
-        ))}
-      </div>
+      ))}
+    </div>
+  );
+
+  return (
+    <motion.div 
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="space-y-8"
+    >
+      <header className="flex justify-between items-end">
+        <div>
+          <h2 className="text-4xl font-black tracking-tighter text-zinc-900">Biblioteca de Mídias</h2>
+          <p className="text-zinc-500 font-medium">Crie e gerencie os blocos de conteúdo para as TVs da Adsplay.</p>
+          
+          <div className="flex gap-2 mt-4">
+            {(['Todos', 'Adsplay', 'Mootag', 'Geral'] as const).map((c) => (
+              <button
+                key={c}
+                onClick={() => setFilterCompany(c)}
+                className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${
+                  filterCompany === c 
+                    ? 'bg-zinc-900 text-white shadow-lg' 
+                    : 'bg-zinc-100 text-zinc-400 hover:bg-zinc-200'
+                }`}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        </div>
+        <button 
+          onClick={() => { resetForm(); setIsModalOpen(true); }}
+          className="bg-adsplay text-white px-6 py-3 rounded-xl flex items-center gap-2 font-bold hover:bg-adsplay-dark transition-all shadow-lg shadow-adsplay/20"
+        >
+          <Plus size={18} /> Nova Mídia
+        </button>
+      </header>
+
+      {(() => {
+        const visiveis = mediaList.filter(item => filterCompany === 'Todos' || item.company === filterCompany);
+        const emUso = visiveis.filter(item => (playlistUsage[item.id] || 0) > 0);
+        const arquivados = visiveis.filter(item => (playlistUsage[item.id] || 0) === 0);
+        return (
+          <div className="space-y-8">
+            <div className="flex items-baseline gap-3">
+              <h3 className="text-sm font-black text-zinc-900 uppercase tracking-widest">Em uso</h3>
+              <span className="text-xs font-bold text-zinc-400">{emUso.length}</span>
+            </div>
+            {emUso.length === 0 && (
+              <p className="text-sm text-zinc-400">Nenhuma mídia está em playlist. Tudo aparece em Arquivados abaixo.</p>
+            )}
+            {renderMediaGrid(emUso)}
+
+            {arquivados.length > 0 && (
+              <div className="space-y-6 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowArchived(v => !v)}
+                  className="flex items-center gap-2 text-sm font-black text-zinc-400 hover:text-zinc-700 uppercase tracking-widest transition-colors"
+                >
+                  <ChevronRight size={16} className={`transition-transform ${showArchived ? 'rotate-90' : ''}`} />
+                  Arquivados ({arquivados.length})
+                  <span className="normal-case tracking-normal font-medium text-zinc-400">— fora de qualquer playlist</span>
+                </button>
+                {showArchived && <div className="opacity-75">{renderMediaGrid(arquivados)}</div>}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Delete Confirmation Modal */}
       <AnimatePresence>
