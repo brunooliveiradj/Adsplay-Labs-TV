@@ -3102,7 +3102,9 @@ export function Player() {
       </AnimatePresence>
       
       {/* Admin Back Button & Global Weather */}
-      <div className={`absolute top-8 left-8 z-50 flex items-center gap-4 transition-opacity duration-500 ${showUI ? 'opacity-100' : 'opacity-0'}`}>
+      {/* Abaixo da barra de topo, não por cima dela: os dois eram z-50 e o
+          botão cobria a marca e o logo da playlist. */}
+      <div className={`absolute top-20 left-8 z-50 flex items-center gap-4 transition-opacity duration-500 ${showUI ? 'opacity-100' : 'opacity-0'}`}>
         <Link 
           to="/admin" 
           className="bg-white/10 backdrop-blur-md border border-white/10 text-white px-4 py-2 rounded-full flex items-center gap-2 text-sm font-bold hover:bg-white/20 transition-all shadow-lg"
